@@ -1,14 +1,14 @@
 # AlphaGenome Interactive Dashboard User & Developer Guide
 
-This document details the visual components, user interaction patterns, canvas rendering engines, and data integration interfaces of the AlphaGenome Rich UI Dashboard.
+This document details the visual components, user interaction patterns, vector graphics engines, and data integration interfaces of the AlphaGenome Rich UI Dashboard.
 
 ---
 
 ## 1. Dashboard Architecture
 
-The dashboard is delivered as a standalone, zero-dependency HTML5 application (`ui/alphagenome_dashboard.html`). It operates offline and integrates directly into Antigravity artifacts, Gemini Enterprise App web previews, and standard web browsers.
+The dashboard is delivered as a standalone, zero-dependency HTML5 application (`ui/alphagenome_dashboard.html`). It operates offline and integrates directly into web browsers and standard artifact viewers.
 
-```
+```text
 +----------------------------------------------------------------------------------------+
 |                        ALPHAGENOME VARIANT VISUALIZATION                               |
 +----------------------------------------------------------------------------------------+
@@ -23,15 +23,15 @@ The dashboard is delivered as a standalone, zero-dependency HTML5 application (`
 | - Dynamic Zoom Slider, Pan, and Synchronized Crosshair Coordinate Inspection           |
 +----------------------------------------------------------------------------------------+
 | PANEL 4: Interactive Sashimi Splicing Studio                                           |
-| - Curved Bezier Junction Arcs with line thickness proportional to read abundance (k)   |
-| - Exon Skipping vs. Canonical Junctions with Delta PSI quantification                  |
+| - Curved Bezier Junction Arcs with Arc Height Zoom and Exon Structure Slider           |
+| - Splicing Junction Breakdown Table with Dedicated Vertical Scroll Slider              |
 +----------------------------------------------------------------------------------------+
 | PANEL 5: In-Silico Mutagenesis (ISM) & TF Motif Disruption Studio                      |
-| - Interactive 40bp SeqLogo with base importance and mutant nucleotide callout          |
-| - 4x4 Allele Substitution Matrix and Disrupted/Created JASPAR TF Motif Match Cards     |
+| - Interactive 40bp SeqLogo with nucleotide inspection and TF binding footprint spans   |
+| - Full 40bp Allele Substitution Matrix and Disrupted/Created JASPAR TF Motif Cards     |
 +----------------------------------------------------------------------------------------+
 | PANEL 6: Molecular Mechanism Causal Flow & Raw JSON Data Inspector Drawer             |
-| - Step-by-Step Causal Cascade Flow | Slide-over JSON Tree Viewer with Copy Button      |
+| - Multi-Stage Causal Cascade with Step-Through Walkthrough and Layer Badges            |
 +----------------------------------------------------------------------------------------+
 ```
 
@@ -43,17 +43,18 @@ The dashboard is delivered as a standalone, zero-dependency HTML5 application (`
 - **Case Selector Dropdown**: Switch between the four standard synthetic benchmarks (`syn_COL6A2_skip`, `syn_TP53_promoter`, `syn_HBA2_enhancer`, `syn_ACTB_control`) or custom uploaded variant files.
 - **Regulatory Severity Meter**: An animated semi-circular speedometer gauge displaying composite perturbation scores from 0 (Benign/Neutral) to 100 (Severe Disruption).
 - **Theme Toggle**: Switch between Dark Mode (`#0b0f19`) and Light Mode (`#f1f5f9`).
+- **Load JSON Button**: Opens custom local JSON analysis files directly into the active workbench.
 
 ### Panel 1: 3D Chromatin & DNA Conformation Visualizer
-- **Rendering Engine**: Canvas 3D vector projection engine running at 60 frames per second.
+- **Rendering Engine**: 3D vector projection engine running at 60 frames per second.
 - **Controls**:
   - **Mouse Drag**: 360-degree rotation across horizontal and vertical axes.
   - **State Toggle Button**: Morph between **REF State** (transcription factor bound to DNA consensus motif, intact chromatin loop) and **ALT State** (mutant nucleotide highlighted in red, transcription factor dissociating with glowing particle trajectory, destabilized loop).
+  - **Zoom In / Zoom Out / Reset Buttons**: Dedicated zoom buttons (`+`, `-`, `Reset`) and mouse wheel zoom.
   - **Auto-Spin**: Toggle continuous rotation on or off.
-  - **Reset Button**: Restore default camera perspective.
 
 ### Panel 2: Tissue Sensitivity Radar & Discovery Grid
-- **Spider / Radar Chart**: Real-time canvas polygon rendering comparing baseline expression across six major lineages (Musculoskeletal, Cardiovascular, Epithelial, Hepatic, Neural, Hematopoietic) against predicted mutant impacts.
+- **Spider / Radar Chart**: Real-time vector polygon rendering comparing baseline expression across six major lineages (Musculoskeletal, Cardiovascular, Epithelial, Hepatic, Neural, Hematopoietic) against predicted mutant impacts.
 - **Discovery Hits Grid**: Real-time filterable data table displaying screened biosamples, modalities, raw delta scores, and quantile flags ($|\text{quantile}| \ge 0.995$). Filter options include All Hits, High Impact Only, Splicing Only, and Chromatin Only.
 
 ### Panel 3: Synchronized Multi-Track Epigenomic Browser
@@ -64,22 +65,26 @@ The dashboard is delivered as a standalone, zero-dependency HTML5 application (`
   4. H3K27ac Track: Active enhancer and promoter histone modifications.
   5. H3K4me3 Track: Transcription start site histone modifications.
 - **Interactivity**:
-  - **Zoom Window Slider**: Adjust visible genomic window from 100% down to 20% high-resolution nucleotide scale.
+  - **Track Zoom Slider**: Adjust visible genomic window from 50% to 250% resolution.
+  - **Vertical Track Navigation**: Scroll smoothly through all five tracks using the right-side vertical slider.
   - **View Toggle**: Switch between Overlay mode and Differential Delta ($\text{Alt} - \text{Ref}$) mode.
   - **Crosshair Tracking**: Hovering over the tracks dynamically reports the exact genomic coordinate under the mouse cursor.
 
 ### Panel 4: Interactive Sashimi Splicing Studio
-- **Bezier Junction Arcs**: Arcs connect exon donor and acceptor coordinates. Arc stroke width is dynamically scaled to junction read abundance ($k$).
+- **Dual Independent Sliders**:
+  - **Arc Height Zoom & Graphics Slider**: Adjust Bezier arc heights (40% to 180%) and scroll vertically across the Sashimi arc plot.
+  - **Junction Breakdown Table Slider**: Scroll vertically through reference read counts ($k_\text{ref}$), mutant read counts ($k_\text{alt}$), and net shifts ($\Delta k$).
 - **Color Coding**: Reference canonical junctions in blue; aberrant skipping and cryptic junctions in neon coral/red.
 - **Metric Badges**: Real-time display of $\Delta\Psi$ and Nonsense-Mediated Decay (NMD) prediction status.
 
 ### Panel 5: In-Silico Mutagenesis (ISM) & TF Motif Studio
-- **SeqLogo Canvas**: 40bp sequence window with nucleotide color coding (A = Green, C = Blue, G = Amber, T = Red) and highlighted mutant position.
-- **4x4 Substitution Table**: Displays predicted perturbation values for all single-base substitutions ($A, C, G, T$) around the variant locus.
-- **Motif Disruption Cards**: Displays JASPAR matrix IDs, motif names, reference affinity, mutant affinity, and delta scores.
+- **40bp Interactive Sequence Strip**: Click any base to inspect offset, reference nucleotide, and distance from mutation.
+- **TF Motif Cards**: Click any motif card to project its exact binding footprint span across the 40bp sequence strip.
+- **Full 40bp Substitution Matrix**: Displays perturbation values for all single-base substitutions ($A, C, G, T$) across the entire 40bp context, with automatic scrolling to selected positions.
 
-### Panel 6: Molecular Mechanism Causal Flow & Raw JSON Inspector
-- **Causal Flow Diagram**: Numbered sequence tracing the biological path from variant locus through chromatin/splicing disruption to phenotypic outcome.
+### Panel 6: Molecular Mechanism Causal Cascade & Raw JSON Inspector
+- **Causal Flow Diagram**: Numbered sequence tracing the biological path across 5 layers: DNA Sequence $\to$ TF Binding $\to$ Epigenetics $\to$ Splicing $\to$ Clinical Phenotype.
+- **Step Through Cascade Walkthrough**: Step through each stage sequentially with automatic scrolling and panel cross-referencing.
 - **Slide-Over JSON Drawer**: Click "Raw JSON Inspector" in the top bar to inspect the complete structured data payload, copy to clipboard, or verify metrics.
 
 ---

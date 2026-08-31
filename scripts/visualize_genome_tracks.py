@@ -39,7 +39,7 @@ def generate_static_plot(tracks_data: Dict[str, Any], output_path: str, title: s
 
     # 1. Gene Model Track
     ax_gene = axes[0]
-    ax_gene.set_title("Gene Model Annotation", fontsize=10, loc="left", fontweight="semibold")
+    ax_gene.set_title("Gene Model Annotation", fontsize=10, loc="left", fontweight="bold")
     gene_model = tracks_data.get("gene_model", {})
     exons = gene_model.get("exons", [])
     strand = gene_model.get("strand", "+")
@@ -78,7 +78,7 @@ def generate_static_plot(tracks_data: Dict[str, Any], output_path: str, title: s
         alt_vals = track.get("alt", [])
         unit = track.get("unit", "Signal")
 
-        ax.set_title(f"{label} ({unit})", fontsize=10, loc="left", fontweight="semibold")
+        ax.set_title(f"{label} ({unit})", fontsize=10, loc="left", fontweight="bold")
         if ref_vals and len(ref_vals) == len(coords):
             ax.plot(coords, ref_vals, label="Ref Allele", color=col_ref, lw=1.8)
             ax.fill_between(coords, ref_vals, color=col_ref, alpha=0.15)
@@ -90,7 +90,7 @@ def generate_static_plot(tracks_data: Dict[str, Any], output_path: str, title: s
         ax.set_ylabel(unit, fontsize=8)
         ax.grid(True, linestyle=":", alpha=0.6)
 
-    axes[-1].set_xlabel("Genomic Position (GRCh38 / bp)", fontsize=10, fontweight="semibold")
+    axes[-1].set_xlabel("Genomic Position (GRCh38 / bp)", fontsize=10, fontweight="bold")
     plt.tight_layout()
     plt.savefig(output_path, dpi=200, bbox_inches="tight")
     plt.close()

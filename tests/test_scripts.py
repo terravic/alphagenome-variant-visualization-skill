@@ -2,8 +2,10 @@
 """
 Automated Test Suite for AlphaGenome Variant Visualization Skill
 
-Validates gene lookup, ontology term mapping, quantitative splicing interpretation,
-in-silico mutagenesis, genome track visualizer, and dashboard generation.
+Run locally after installation to verify all skill components:
+    python3 tests/test_scripts.py
+or:
+    python3 -m unittest discover -s tests -p "test_*.py"
 """
 
 import json
@@ -11,7 +13,7 @@ import os
 import sys
 import unittest
 
-# Ensure scripts directory is in python path
+# Ensure project root is in python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from scripts.lookup_gene_info import lookup_by_symbol, lookup_by_coordinate, parse_coordinate_string
@@ -27,11 +29,14 @@ class TestAlphaGenomeSkill(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open("tests/synthetic_benchmarks.json", "r") as f:
+        with open("tests/synthetic_benchmarks.json", "r", encoding="utf-8") as f:
             cls.benchmarks = json.load(f)
 
-    def test_lookup_gene_info(self):
-        """Test gene symbol resolution and coordinate parsing."""
+        with open("examples/sample_variant_upload.json", "r", encoding="utf-8") as f:
+            cls.sample_upload = json.load(f)
+
+    def test_lookup_gene_info_symbol(self):
+        """Test gene symbol resolution and coordinate metadata."""
         col6a2 = lookup_by_symbol("COL6A2")
         self.assertIsNotNone(col6a2)
         self.assertEqual(col6a2["chromosome"], "chr21")
@@ -43,7 +48,12 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertEqual(tp53["chromosome"], "chr17")
         self.assertEqual(tp53["strand"], "-")
 
-        # Coordinate parsing
+        hbb = lookup_by_symbol("HBB")
+        self.assertIsNotNone(hbb)
+        self.assertEqual(hbb["chromosome"], "chr11")
+
+    def test_lookup_gene_info_coordinates(self):
+        """Test genomic coordinate parsing and range lookup."""
         coord = parse_coordinate_string("chr21:46126238")
         self.assertIsNotNone(coord)
         self.assertEqual(coord[0], "chr21")
@@ -65,9 +75,10 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertEqual(res_liver["curie"], "UBERON:0002107")
         self.assertEqual(res_liver["lineage"], "Hepatic")
 
-        res_k562 = resolve_term("K562")
-        self.assertIsNotNone(res_k562)
-        self.assertEqual(res_k562["lineage"], "Hematopoietic")
+        res_erythroblast = resolve_term("erythroblast")
+        self.assertIsNotNone(res_erythroblast)
+        self.assertEqual(res_erythroblast["curie"], "CL:0000765")
+        self.assertEqual(res_erythroblast["lineage"], "Hematopoietic")
 
         # CURIE direct lookup
         res_curie = resolve_term("UBERON:0002084")
@@ -119,8 +130,8 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         generate_tissue_radar_plot(tissue_data, radar_img, "TP53 Lineage Radar")
         self.assertTrue(os.path.exists(radar_img))
 
-    def test_dashboard_generation(self):
-        """Test full HTML interactive dashboard compilation."""
+    def test_dashboard_generation_multicase(self):
+        """Test full HTML interactive dashboard compilation from multi-case benchmarks."""
         html_out = build_dashboard(self.benchmarks, default_case="syn_COL6A2_skip")
         self.assertIn("AlphaGenome Variant Visualization", html_out)
         self.assertIn("syn_COL6A2_skip", html_out)
@@ -129,6 +140,59 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertIn("syn_ACTB_control", html_out)
         self.assertIn("<canvas id=\"canvas3D\"", html_out)
         self.assertIn("<canvas id=\"tracksCanvas\"", html_out)
+
+    def test_dashboard_generation_custom_upload(self):
+        """Test HTML dashboard compilation from external standalone custom upload payload."""
+        html_out = build_dashboard(self.sample_upload, default_case="upload_HBB_cryptic_pseudoexon")
+        self.assertIn("AlphaGenome Variant Visualization", html_out)
+        self.assertIn("upload_HBB_cryptic_pseudoexon", html_out)
+        self.assertIn("HBB", html_out)
+        self.assertIn("chr11:5226780:A>G", html_out)
+        self.assertIn("<canvas id=\"canvas3D\"", html_out)
+
+    def test_sample_variant_upload_payload_completeness(self):
+        """Verify that the fifth sample upload JSON contains all required data for all 6 UI panels."""
+        upload_data = self.sample_upload
+        
+        # Verify Identity Card fields
+        self.assertEqual(upload_data["case_id"], "upload_HBB_cryptic_pseudoexon")
+        self.assertEqual(upload_data["variant_id"], "chr11:5226780:A>G")
+        self.assertEqual(upload_data["gene_symbol"], "HBB")
+        self.assertIn("severity_score", upload_data)
+        self.assertGreaterEqual(upload_data["severity_score"], 0)
+        self.assertLessEqual(upload_data["severity_score"], 100)
+        self.assertGreater(len(upload_data["quick_findings"]), 0)
+
+        # Verify Panel 3 (Tracks)
+        tracks = upload_data["tracks"]
+        self.assertIn("coordinates", tracks)
+        self.assertIn("rna_seq", tracks)
+        self.assertIn("dnase", tracks)
+        self.assertIn("h3k27ac", tracks)
+        self.assertIn("h3k4me3", tracks)
+        self.assertEqual(len(tracks["coordinates"]), len(tracks["rna_seq"]["ref"]))
+        self.assertEqual(len(tracks["coordinates"]), len(tracks["rna_seq"]["alt"]))
+
+        # Verify Panel 4 (Splicing)
+        splicing = upload_data["splicing"]
+        self.assertIn("delta_psi", splicing)
+        self.assertIn("canonical_junctions", splicing)
+        self.assertIn("aberrant_junctions", splicing)
+        self.assertGreater(len(splicing["aberrant_junctions"]), 0)
+
+        # Verify Panel 5 (In-Silico Mutagenesis)
+        ism = upload_data["ism"]
+        self.assertIn("ref_sequence", ism)
+        self.assertEqual(len(ism["ref_sequence"]), 40)
+        self.assertIn("matrix_4x4", ism)
+        self.assertIn("motifs_created", ism)
+
+        # Verify Panel 2 (Tissue Sensitivity & Discovery Hits)
+        self.assertGreaterEqual(len(upload_data["tissue_sensitivity"]), 6)
+        self.assertGreaterEqual(len(upload_data["discovery_hits"]), 5)
+
+        # Verify Panel 6 (Causal Cascade Flow)
+        self.assertGreaterEqual(len(upload_data["causal_flow"]), 4)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-# AlphaGenome Variant Visualization & Interpretation Skill
+# AlphaGenome Variant Visualization and Interpretation Skill
 
 The AlphaGenome Variant Visualization skill is a computational framework for interpreting, quantifying, and visualizing the functional regulatory consequences of human genetic variants across 11 molecular modalities.
 
-This skill is packaged for deployment in Gemini Enterprise App, Antigravity, and other conversational agent platforms adhering to the standard `SKILL.md` specification and Skill Plug-in architecture. It operates through an automated two-stage workflow: it first processes and quantifies the biological impact of the input query or uploaded data, and then generates an interactive HTML5/Canvas/WebGL visual workbench (`ui/alphagenome_dashboard.html`) to visually represent the findings.
+This skill is packaged for deployment in conversational agent platforms and execution environments adhering to standard skill specifications. It operates through an automated two-stage workflow: it first processes and quantifies the biological impact of the input query or uploaded data, and then generates an interactive HTML5 and WebGL visual dashboard (`ui/alphagenome_dashboard.html`) to visually represent the findings.
 
 ---
 
@@ -21,6 +21,7 @@ alphagenome-variant-visualization-skill/
 │   ├── interpretation_guide.md       # Decision criteria, quantitative cutoffs, and NMD logic
 │   └── report_templates.md           # Markdown report templates for clinical and research workflows
 ├── examples/
+│   ├── sample_hbb_dashboard.html     # Standalone HTML dashboard example generated from sample upload
 │   └── sample_variant_upload.json    # Populated sample JSON file for custom file upload testing
 ├── scripts/
 │   ├── analyze_ism.py                # In-silico mutagenesis sequence importance and motif scanner
@@ -36,7 +37,7 @@ alphagenome-variant-visualization-skill/
 └── ui/
     ├── alphagenome_dashboard.html    # Compiled standalone interactive dashboard artifact
     ├── assets/                       # UI assets and static resources
-    └── dashboard_template.html       # HTML5, Canvas, and WebGL dashboard template
+    └── dashboard_template.html       # HTML5 and WebGL dashboard template
 ```
 
 ---
@@ -45,123 +46,156 @@ alphagenome-variant-visualization-skill/
 
 The skill follows a structured execution flow when evaluating genetic variants:
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ STAGE 1: Automated Biological Processing & Quantitative Interpretation                 │
-│ • Gene & Transcript Resolution: Locates exon intervals, strand, and TSS via local GTF. │
-│ • Ontology Mapping: Resolves tissues and cell types to standard UBERON, CL, EFO CURIEs.│
-│ • Splicing & Motif Analytics: Computes Delta PSI, junction shifts, and PWM motif loss. │
-│ • Causal Mechanism Synthesis: Constructs a step-by-step biological cascade path.       │
-└────────────────────────────────────────┬───────────────────────────────────────────────┘
-                                         │
-                                         ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ STAGE 2: Interactive Rich UI Dashboard Compilation                                     │
-│ • Compiles all numerical metrics into a standalone HTML5/Canvas/WebGL artifact.        │
-│ • Renders 3D DNA/chromatin visualizer, Sashimi arcs, multi-track signals, and radar.   │
-│ • Delivers an executive chat summary and a clickable link to the interactive dashboard.│
-└────────────────────────────────────────────────────────────────────────────────────────┘
+```text
++----------------------------------------------------------------------------------------+
+| STAGE 1: Automated Biological Processing & Quantitative Interpretation                 |
+| * Gene & Transcript Resolution: Locates exon intervals, strand, and TSS via local GTF. |
+| * Ontology Mapping: Resolves tissues and cell types to standard UBERON, CL, EFO CURIEs.|
+| * Splicing & Motif Analytics: Computes Delta PSI, junction shifts, and PWM motif loss. |
+| * Causal Mechanism Synthesis: Constructs a step-by-step biological cascade path.       |
++----------------------------------------+-----------------------------------------------+
+                                         |
+                                         v
++----------------------------------------------------------------------------------------+
+| STAGE 2: Interactive Rich UI Dashboard Compilation                                     |
+| * Compiles all numerical metrics into a standalone HTML5 and WebGL visual artifact.    |
+| * Renders 3D DNA/chromatin visualizer, Sashimi arcs, multi-track signals, and radar.   |
+| * Delivers an executive chat summary and a clickable link to the interactive dashboard.|
++----------------------------------------------------------------------------------------+
 ```
 
 ---
 
-## 3. How to Prompt the Skill in an Agent Harness
+## 3. Non-Technical User Guide: How to Use This Skill
 
-In conversational platforms such as Gemini Enterprise App or Antigravity, the skill is invoked using natural language prompts. The agent reads the request, executes the underlying analysis scripts, and returns both an executive summary and an interactive HTML visual artifact.
+This guide explains how any user can interact with this skill in an AI chat assistant without writing code, running terminal commands, or managing software installations.
 
-### Operational Modes
+### Overview
 
-#### 1. Prompt-Only Mode (No File Upload Required)
-You can provide variant coordinates, gene names, and tissue types directly in your prompt. The skill uses its built-in genomic reference data and analytical models to perform the complete analysis automatically.
-
-#### 2. File Upload Mode (Analyzing Custom Data)
-You can attach an external JSON file containing custom AlphaGenome predictions, junction counts, or variant metrics. A fully structured reference file is available at [`examples/sample_variant_upload.json`](examples/sample_variant_upload.json).
-
-Supported file formats:
-- **JSON (`.json`)**: Structured variant prediction payload.
-- **Tabular Files (`.tsv` / `.csv`)**: Junction metrics with columns `donor`, `acceptor`, `k_ref`, and `k_alt`.
-- **VCF Files (`.vcf`)**: Standard variant records containing `CHROM`, `POS`, `REF`, and `ALT`.
+When you chat with an AI assistant equipped with this skill, the assistant automatically performs biological calculations in the background and delivers two outputs:
+1. A concise text summary in the chat window explaining the variant's biological effect in clear, accessible language.
+2. A direct link to an interactive visual dashboard (`ui/alphagenome_dashboard.html`) that you can open in any web browser to explore 3D models, genome tracks, splicing diagrams, and causal pathways.
 
 ---
 
-### Prompting Examples
+### Step 1: Provide Your Variant Information
 
-#### Prompt 1: Splicing Disruption & Exon Skipping Analysis
+You can interact with the skill using either of two methods:
+
+#### Option A: Type a Plain-Text Prompt (No File Needed)
+In most cases, you do not need to upload any files. Simply type your question in the chat box with:
+- The **genomic coordinate and base change** (e.g., `chr21:46126238 G>C` or `chr17:7675148 G>A`).
+- The **gene name** (e.g., *COL6A2*, *TP53*, *HBA2*, or *HBB*).
+- The **tissue or organ of interest** (e.g., *skeletal muscle*, *liver*, or *erythroblasts*).
+
+#### Option B: Upload a Pre-Computed Data File
+If you have a JSON file of predictions or splice junction read counts from a sequencing pipeline, attach the file to your chat message.
+- A complete, ready-to-use sample upload file is included at [`examples/sample_variant_upload.json`](examples/sample_variant_upload.json).
+- Supported file types: `.json`, `.tsv`, `.csv`, `.vcf`.
+
+---
+
+### Step 2: Sample Prompts You Can Copy and Paste
+
+Here are real-world prompt examples you can copy directly into your AI chat assistant:
+
+#### Example 1: Splicing Disruption in a Muscle Gene
 ```text
 Please analyze the variant chr21:46126238 G>C in the COL6A2 gene in skeletal muscle. Quantify the splicing impact, determine if exon skipping or nonsense-mediated decay occurs, and generate the interactive visual UI dashboard.
 ```
+- **What happens**: The assistant identifies that this mutation destroys a splice donor site, causing Exon 3 to be completely skipped (Delta PSI = -0.960). It calculates a -65% loss of functional protein due to cellular quality control (nonsense-mediated decay) and produces an interactive visual report.
 
-- **Execution Flow**:
-  1. Resolves *COL6A2* Exon 3 donor site (+1 position).
-  2. Calculates $\Delta\Psi = -0.960$ (100% exon skipping from Exon 2 to Exon 4).
-  3. Predicts nonsense-mediated decay (NMD) causing a 65% reduction in transcript expression.
-  4. Generates the interactive dashboard displaying the aberrant splicing arc in neon red.
-
-#### Prompt 2: Core Promoter Mutation & Transcription Factor Loss
+#### Example 2: Non-Coding Promoter Mutation in a Tumor Suppressor Gene
 ```text
 Evaluate the regulatory effect of the non-coding mutation chr17:7675148 G>A in the TP53 promoter in liver tissue. Assess transcription factor motif loss, chromatin accessibility changes, and produce the multi-track visual report.
 ```
+- **What happens**: The assistant analyzes a mutation located 85 base pairs before the start of the *TP53* gene. It finds that critical regulator proteins (CTCF and SP1) can no longer bind to the DNA, causing an 88% drop in DNA accessibility and an 85% reduction in gene expression.
 
-- **Execution Flow**:
-  1. Identifies position -85bp upstream of the *TP53* transcription start site.
-  2. Detects ablation of the core CTCF/SP1 zinc-finger binding consensus motif.
-  3. Quantifies an 88% collapse in local DNase accessibility and an 85% drop in hepatic RNA expression.
-  4. Delivers the multi-track browser view and causal mechanism cascade.
-
-#### Prompt 3: Intergenic Variant & De Novo Enhancer Gain
+#### Example 3: Distal Enhancer Activation Near a Hemoglobin Gene
 ```text
 Screen the intergenic variant chr16:223500 T>G near HBA2 in erythroblasts. Identify if any de novo transcription factor motifs are created and generate the full 6-panel interactive UI dashboard.
 ```
+- **What happens**: The assistant screens a mutation located 24,000 base pairs away from the *HBA2* gene. It discovers that this mutation creates a new binding dock for the blood cell master regulator GATA1, opening up the local chromatin and boosting globin gene activity by +140%.
 
-- **Execution Flow**:
-  1. Scans the distal intergenic region +24kb from the *HBA2* promoter.
-  2. Detects de novo creation of a high-affinity GATA1/TAL1 binding motif (`WGATAR`).
-  3. Models chromatin opening, H3K27ac deposition, and a +140% erythroid-specific globin transcription boost.
-  4. Produces the lineage radar chart highlighting hematopoietic sensitivity.
-
-#### Prompt 4: Neutral Baseline Control Verification
+#### Example 4: Verifying a Neutral / Benign Genetic Change
 ```text
 Run an analysis on chr7:5529776 C>T in ACTB in HepG2 cells to confirm its neutral regulatory status and generate the baseline visual report.
 ```
+- **What happens**: The assistant confirms that this synonymous DNA change has no effect on splicing, chromatin, or protein expression, classifying it as a neutral baseline control.
 
-- **Execution Flow**:
-  1. Analyzes the synonymous exonic variant (p.Gly120=) in *ACTB*.
-  2. Verifies $\Delta\Psi = 0.00$ and concordant baseline signals across all 11 modalities.
-  3. Classifies the variant as Tier 5 (Benign / Neutral).
-
-#### Prompt 5: Analyzing a User-Uploaded Data File
+#### Example 5: Analyzing an Uploaded Data File
 ```text
-I have attached a JSON file containing AlphaGenome variant prediction metrics (examples/sample_variant_upload.json). Please process the splicing and epigenomic shifts in this file, synthesize the causal molecular mechanism, and compile the interactive UI dashboard artifact.
+I have attached a JSON file containing variant prediction metrics (examples/sample_variant_upload.json). Please process the splicing and epigenomic shifts in this file, synthesize the causal molecular mechanism, and compile the interactive UI dashboard artifact.
 ```
+- **What happens**: The assistant reads your uploaded file, analyzes a deep intronic mutation in *HBB* that creates a cryptic splice donor and incorporates a 128bp pseudo-exon, and generates a custom dashboard containing all your data.
 
-- **Execution Flow**:
-  1. Ingests the uploaded file (`upload_HBB_cryptic_pseudoexon`).
-  2. Quantifies the cryptic splice donor activation and +128bp pseudo-exon inclusion in *HBB*.
-  3. Compiles the interactive dashboard populated with the user's specific data.
-
-#### Prompt 6: Multi-Case Benchmark Suite Execution
+#### Example 6: Multi-Case Benchmark Workbench
 ```text
 Run the AlphaGenome visualization skill across the four synthetic benchmark test cases and compile the interactive dashboard workbench with case switcher capabilities.
 ```
 
 ---
 
-### Interacting with the Generated Dashboard Artifact
+### Step 3: Exploring the Interactive Visual Dashboard
 
-When the agent finishes running, click the generated link (`ui/alphagenome_dashboard.html`) to open the interactive workbench:
+Once the assistant finishes running, click the generated link (`ui/alphagenome_dashboard.html`) to open the interactive dashboard in your browser. The dashboard contains six coordinated panels:
 
-1. **3D DNA & Chromatin Visualizer**: Click and drag to rotate the 3D model 360 degrees. Click "State: REF / ALT" to observe the transcription factor protein bind or dissociate.
-2. **Synchronized Multi-Track Browser**: Hover over the stacked signals (RNA-seq, DNase-seq, H3K27ac, H3K4me3) to view the coordinate readout. Use the zoom slider to focus on high-resolution regions.
-3. **Sashimi Splicing Studio**: Hover over junction arcs to inspect read counts ($k$), canonical junctions (blue), and aberrant skipping junctions (red).
-4. **Tissue Sensitivity Radar**: Compare baseline and mutant values across 6 biological lineages.
-5. **In-Silico Mutagenesis (ISM) Studio**: Inspect the 40bp SeqLogo, substitution matrix, and JASPAR motif match cards.
-6. **Load JSON Button**: Click the "Load JSON" button in the top bar to load another analysis file directly into the visual interface at any time.
+#### Header & Regulatory Severity Gauge
+- **Speedometer Gauge**: Displays the overall severity score from 0% (benign/neutral) to 100% (severe regulatory disruption).
+- **Benchmark Case Selector**: Allows switching between preloaded benchmark scenarios on the fly.
+- **Theme Toggle**: Switches between Dark Mode and Light Mode.
+- **Load JSON Button**: Opens any custom analysis JSON file from your computer directly into the interface.
+
+#### Panel 1: 3D DNA & Chromatin Conformation Visualizer
+- **3D Double Helix**: Renders the 28-rung DNA double helix with real nucleotide sequence labels.
+- **Target Mutation Node**: Highlights the reference base in cyan (REF state) and the alternate base in pulsing coral (ALT state).
+- **Transcription Factor Complex**: Displays regulatory protein recruitment versus ablation in real time.
+- **Interactive View Controls**: Use the Zoom In (`+`), Zoom Out (`-`), and Reset (`Reset`) buttons, or scroll with your mouse wheel to zoom. Click and drag to rotate the 3D model in any direction.
+
+#### Panel 2: Multi-Modal Impact & Tissue Sensitivity Radar
+- **Multi-Lineage Radar Chart**: Compares baseline wildtype signals (cyan) against mutant impacts (orange) across six major organ systems (blood, muscle, heart, liver, brain, skin).
+- **Discovery Hits Table**: Lists all cell types with predicted regulatory shifts and allows filtering by severity, splicing, or chromatin modalities.
+
+#### Panel 3: Genome Browser Multi-Track Studio
+- **Epigenomic Tracks**: Displays stacked tracks for Gene Exon Models, RNA-seq expression, DNase I accessibility, H3K27ac active enhancer marks, and H3K4me3 promoter marks.
+- **Interactive Sliders**:
+  - **Horizontal Track Zoom Slider**: Zooms the genomic coordinate axis from 50% to 250% resolution.
+  - **Vertical Scroll Slider**: A dedicated vertical scrollbar on the right allows smooth navigation across all five track layers.
+- **View Toggle**: Switches between overlay view (Ref vs Alt) and differential delta view (Alt - Ref).
+
+#### Panel 4: Interactive Sashimi Splicing Studio
+- **Dual Independent Sliders**:
+  - **Slider 1 (Graphical Sashimi Plot)**: Features an **Arc Height Zoom Slider** (40% to 180%) in the header and a dedicated vertical scroll slider on the side to navigate Bezier arc heights and exon structures.
+  - **Slider 2 (Junction Breakdown Table)**: A dedicated vertical scroll slider on the side with a sticky header to inspect reference read counts ($k_\text{ref}$), mutant read counts ($k_\text{alt}$), and net read shifts ($\Delta k$) for all splice junctions.
+- **Visual Splicing Indicators**: Canonical junctions appear as blue arcs; aberrant skipping or cryptic junctions appear as neon coral arcs.
+
+#### Panel 5: In-Silico Mutagenesis & TF Motif Studio
+- **40bp Interactive Sequence Strip**:
+  - Click **any nucleotide** in the 40bp sequence strip to inspect its exact position offset, reference base, and local context.
+  - The variant locus (Offset 0) is highlighted in a distinct coral border.
+- **Affected TF Motif Cards**:
+  - Displays ablated or de novo created transcription factor binding motifs with JASPAR IDs and score deltas.
+  - Click **any motif card** to highlight its exact binding footprint span across the 40bp sequence strip.
+- **Full 40bp Substitution Matrix Table**:
+  - Displays single-nucleotide perturbation scores ($A, C, G, T$) across the entire 40bp context.
+  - Selecting any base in the sequence strip **automatically scrolls and highlights** the corresponding row in the matrix table.
+  - Clicking any row in the table moves the sequence selection in the visual strip.
+
+#### Panel 6: Molecular Mechanism Causal Cascade
+- **End-to-End Biological Narrative**: Traces the 5-stage causal chain from DNA Sequence Alteration -> TF Binding Disruption -> Epigenetic Remodeling -> Transcript Splicing Dysregulation -> Clinical Disease Phenotype.
+- **Biological Layer Badges**: Categorizes each step by its biological layer.
+- **Cross-Panel Evidence Linking**: Each step links directly to the dashboard panel providing empirical data.
+- **Step Through Cascade Walkthrough**: Click **Step Through Cascade** to step through the five stages sequentially with auto-scrolling, or click **Reset** to restore the full view.
+- **Dedicated Vertical Scroll Slider**: Allows smooth scrolling through complex multi-stage causal chains.
+
+#### Raw JSON Data Inspector Drawer
+- Click **Raw JSON Inspector** in the top navigation bar to slide open the raw JSON data tree viewer, complete with a **Copy JSON** button to copy data directly to your clipboard.
 
 ---
 
-## 4. How to Run the Code Directly via CLI and Python
+## 4. Technical CLI and Python Developer Guide
 
-All scripts in the repository can be executed directly in a terminal or incorporated into automated computational pipelines.
+For bioinformaticians, software engineers, and automated computational pipelines, all modules can be executed directly from the terminal or imported as Python functions.
 
 ### Environment Setup
 
@@ -182,10 +216,10 @@ pip install -e .
 
 ---
 
-### Command-Line Script Execution Examples
+### Command-Line Script Execution Reference
 
 #### 1. Gene and Transcript Lookup (`lookup_gene_info.py`)
-Resolves gene symbols or genomic coordinates to Ensembl transcript IDs, strands, and exon boundaries.
+Resolves gene symbols or genomic coordinates to Ensembl transcript IDs, strands, TSS, and exon boundaries.
 
 ```bash
 # Query by HGNC symbol
@@ -213,7 +247,7 @@ python3 scripts/resolve_ontology_terms.py --search "liver" --pretty
 ```
 
 #### 3. Splicing Interpretation (`interpret_splicing.py`)
-Calculates Percent Spliced In ($\Psi$), evaluates canonical donor/acceptor loss, exon skipping, and NMD risk.
+Calculates Percent Spliced In (PSI), evaluates canonical donor/acceptor loss, exon skipping, and NMD risk.
 
 ```bash
 # Run on built-in synthetic benchmark case
@@ -259,7 +293,7 @@ python3 scripts/visualize_variant_effects.py --benchmark syn_COL6A2_skip --outpu
 ```
 
 #### 7. Interactive Dashboard Generator (`generate_dashboard.py`)
-Compiles variant analysis JSON into the standalone HTML5/Canvas/WebGL dashboard.
+Compiles variant analysis JSON into the standalone HTML5 and WebGL visual dashboard.
 
 ```bash
 # Generate dashboard for a single custom upload file
@@ -276,7 +310,7 @@ python3 scripts/generate_dashboard.py \
 
 ---
 
-### Complete Python Pipeline Integration Example
+### Python Scripting Integration Example
 
 ```python
 import json
@@ -311,52 +345,69 @@ print("Pipeline execution complete. Dashboard generated at ui/alphagenome_dashbo
 
 ---
 
-## 5. Synthetic Benchmark Scenarios (100% In-Silico, Zero PHI)
+## 5. Built-in Benchmark Scenarios and Standalone Upload Dataset (Zero PHI)
 
-To enable self-contained testing and offline demonstration without access to external API credentials or protected health information, four standardized synthetic benchmark cases are provided in `tests/synthetic_benchmarks.json`:
+To enable self-contained testing and offline demonstration without access to external API credentials or protected health information, this skill includes both a 4-case pre-built benchmark suite and an independent 5th sample upload dataset:
+
+### Built-in Cases (Preloaded in UI Dropdown: `tests/synthetic_benchmarks.json`)
 
 | Case Identifier | Variant ID | Target Gene | Biosample | Primary Consequence |
 | :--- | :--- | :--- | :--- | :--- |
-| `syn_COL6A2_skip` | `chr21:46126238:G>C` | *COL6A2* | Skeletal Muscle (`UBERON:0001134`) | Canonical splice donor loss, 100% Exon 3 skipping ($\Delta\Psi = -0.960$), -65% transcript loss via NMD. |
+| `syn_COL6A2_skip` | `chr21:46126238:G>C` | *COL6A2* | Skeletal Muscle (`UBERON:0001134`) | Canonical splice donor loss, 100% Exon 3 skipping (Delta PSI = -0.960), -65% transcript loss via NMD. |
 | `syn_TP53_promoter` | `chr17:7675148:G>A` | *TP53* | Liver / Hepatocyte (`UBERON:0002107`) | Promoter core disruption (-85bp from TSS), CTCF/SP1 motif ablation, -88% DNase collapse, -85% RNA drop. |
 | `syn_HBA2_enhancer` | `chr16:223500:T>G` | *HBA2* | Erythroblasts / K562 (`CL:0000765`) | De novo GATA1/TAL1 enhancer creation (+24kb), chromatin opening, +140% erythroid globin boost. |
-| `syn_ACTB_control` | `chr7:5529776:C>T` | *ACTB* | Ubiquitous / HepG2 (`EFO:0001187`) | Exonic synonymous variant (p.Gly120=), concordant baseline across all 11 modalities ($\Delta\Psi = 0.00$). |
+| `syn_ACTB_control` | `chr7:5529776:C>T` | *ACTB* | Ubiquitous / HepG2 (`EFO:0001187`) | Exonic synonymous variant (p.Gly120=), concordant baseline across all 11 modalities (Delta PSI = 0.00). |
+
+### Standalone Fifth Sample Dataset (Not in Dropdown: `examples/sample_variant_upload.json`)
+
+Use this independent file to test dynamic JSON loading in the UI via the **Load JSON** button or via command line:
+
+| Case Identifier | Variant ID | Target Gene | Biosample | Primary Consequence |
+| :--- | :--- | :--- | :--- | :--- |
+| `upload_HBB_cryptic_pseudoexon` | `chr11:5226780:A>G` | *HBB* | Bone Marrow Erythroblasts (`CL:0000765`) | Deep intronic mutation in Intron 2 (+240bp) creating a high-affinity U1 splice donor consensus (`MAG\|GTRAGT`), incorporating a 128bp pseudo-exon, shifting reading frame, triggering NMD, and causing -78% expression loss. |
 
 ---
 
-## 6. Rich Interactive UI Dashboard Architecture
+## 6. Automated Python Unit Testing
 
-The generated interactive dashboard (`ui/alphagenome_dashboard.html`) is structured into six synchronized visual panels:
+A comprehensive Python `unittest` test suite is provided to verify that all gene lookups, ontology resolvers, splicing calculations, ISM motif scanners, plotting routines, and dashboard generators are operational on your local machine.
 
-- **Header & Variant Identity Card**: Displays HGVS nomenclature, dbSNP synthetic rsID, functional classification pill, quick findings tags, dynamic active variant indicator, "Load JSON" button, and an animated regulatory severity speedometer gauge (0 to 100%).
-- **Panel 1: 3D Chromatin & DNA Conformation Visualizer**: WebGL/Canvas 3D double helix with 360-degree mouse orbit, zoom, auto-spin, and dynamic Ref vs. Alt state morphing (demonstrating TF binding in wildtype vs. dissociation and mutant base pulsing in mutant).
-- **Panel 2: Tissue Sensitivity Radar & Discovery Grid**: Multi-lineage sensitivity spider chart (comparing Musculoskeletal, Cardiovascular, Epithelial, Hepatic, Neural, and Hematopoietic lineages) paired with a real-time filterable discovery data table.
-- **Panel 3: Synchronized Multi-Track Epigenomic Browser**: Stacked tracks for Gene Model, RNA-seq (Ref Cyan vs. Alt Orange overlay), DNase accessibility, H3K27ac, and H3K4me3 with continuous cursor crosshair coordinate tracking and zoom slider.
-- **Panel 4: Interactive Sashimi Splicing Studio**: Renders RNA-seq splice junctions with Bezier arcs whose line thickness is proportional to junction read abundance ($k$). Canonical reference junctions appear in blue, while aberrant skipping junctions appear in neon coral with calculated $\Delta\Psi$ badges.
-- **Panel 5: In-Silico Mutagenesis (ISM) & TF Motif Studio**: Interactive 40bp SeqLogo, single-nucleotide 4x4 substitution perturbation matrix, and JASPAR motif disruption/creation cards.
-- **Panel 6: Molecular Mechanism Causal Flow & Raw JSON Inspector**: Step-by-step biological cascade diagram from variant locus to clinical outcome, plus a slide-over raw JSON data viewer with a Copy-to-Clipboard function.
+### Running the Test Suite
 
----
-
-## 7. Automated Testing
-
-Run the automated test suite to verify all Python modules, parsing routines, and dashboard generation:
+Execute the test suite using either of the following commands:
 
 ```bash
+# Run test suite script directly
 python3 tests/test_scripts.py
+
+# Or run using standard Python unittest discovery
+python3 -m unittest discover -s tests -p "test_*.py"
 ```
+
+### Verified Test Cases
+
+The test suite validates 9 modular test cases:
+1. `test_lookup_gene_info_symbol`: Verifies Ensembl gene, transcript, and exon structure lookup for *COL6A2*, *TP53*, and *HBB*.
+2. `test_lookup_gene_info_coordinates`: Verifies coordinate string parsing and range lookups.
+3. `test_resolve_ontology_terms`: Verifies tissue, cell line, and CURIE mapping across UBERON, CL, and EFO.
+4. `test_interpret_splicing`: Verifies Delta PSI calculation, junction shift detection, and NMD trigger predictions.
+5. `test_analyze_ism`: Verifies in-silico mutagenesis sequence analysis, substitution matrices, and PWM motif scanning.
+6. `test_visualize_tracks_and_radar`: Verifies static figure rendering for epigenomic tracks and radar charts.
+7. `test_dashboard_generation_multicase`: Verifies full HTML dashboard compilation from multi-case benchmark suites.
+8. `test_dashboard_generation_custom_upload`: Verifies HTML dashboard generation from external single-case upload payloads.
+9. `test_sample_variant_upload_payload_completeness`: Verifies that `examples/sample_variant_upload.json` satisfies all schema requirements across all 6 dashboard panels.
 
 Expected output:
 ```text
-......
+.........
 ----------------------------------------------------------------------
-Ran 6 tests in 1.958s
+Ran 9 tests in 1.950s
 
 OK
 ```
 
 ---
 
-## 8. Data Privacy and PHI Compliance
+## 7. Data Privacy and Compliance
 
 All data files, benchmark scenarios, coordinates, and rsIDs in this repository are **100% synthetic in-silico constructs**. They contain no real patient data, protected health information (PHI), or identifiable human subjects data.

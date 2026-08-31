@@ -3,7 +3,7 @@
 AlphaGenome Interactive Dashboard Generator
 
 Compiles variant analysis JSON and synthetic benchmark datasets into a
-self-contained, rich interactive HTML5/Canvas/WebGL dashboard.
+self-contained, rich interactive HTML5 and WebGL visual dashboard.
 """
 
 import argparse

@@ -117,6 +117,22 @@ CURATED_GENE_DB: Dict[str, Dict[str, Any]] = {
             {"exon_number": 2, "start": 127738000, "end": 127739500},
             {"exon_number": 3, "start": 127741000, "end": 127742951}
         ]
+    },
+    "HBB": {
+        "gene_symbol": "HBB",
+        "gene_id": "ENSG00000244734",
+        "canonical_transcript": "ENST00000335295",
+        "chromosome": "chr11",
+        "start": 5225400,
+        "end": 5227200,
+        "strand": "-",
+        "tss": 5227200,
+        "description": "Hemoglobin Subunit Beta; globin chain in adult hemoglobin.",
+        "exons": [
+            {"exon_number": 1, "start": 5227000, "end": 5227200},
+            {"exon_number": 2, "start": 5226500, "end": 5226723},
+            {"exon_number": 3, "start": 5225400, "end": 5225700}
+        ]
     }
 }
 

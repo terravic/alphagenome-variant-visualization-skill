@@ -34,14 +34,50 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background-color: var(--bg-main);
       color: var(--text-main);
       line-height: 1.5;
       padding: 16px;
+      padding-bottom: 64px;
+      min-height: 100%;
+      overflow-y: auto;
       overflow-x: hidden;
       transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Custom High-Contrast Scrollbars */
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+      border-radius: 6px;
+    }
+    html.light ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 6px;
+      border: 2px solid #090d16;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    html.light ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-color: #e2e8f0;
+    }
+    html.light ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
     }
 
     /* Layout Containers */
@@ -256,12 +292,13 @@
       background: #080d18;
       border-radius: 6px;
       border: 1px solid var(--border-color);
-      overflow: hidden;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
     html.light .canvas-container {
       background: #f8fafc;
     }
-    canvas { display: block; width: 100%; }
+    canvas { display: block; width: 100%; min-width: 100%; }
 
     /* Discovery Hits Table */
     .hits-table-wrap {
@@ -297,6 +334,9 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
       gap: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding-right: 4px;
     }
     .motif-card {
       background: #1e293b;
@@ -315,6 +355,13 @@
     }
 
     /* Substitution Matrix */
+    .matrix-table-wrap {
+      max-height: 180px;
+      overflow-y: auto;
+      overflow-x: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
     .matrix-table {
       width: 100%;
       border-collapse: collapse;
@@ -331,36 +378,75 @@
     .causal-flow-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
+      height: 250px;
+      max-height: 250px;
+      overflow-y: scroll;
+      padding-right: 6px;
     }
     .causal-flow-step {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
+      gap: 12px;
       background: #1a2234;
       border: 1px solid var(--border-color);
-      border-radius: 6px;
-      padding: 8px 12px;
+      border-radius: 8px;
+      padding: 10px 14px;
       font-size: 0.82rem;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .causal-flow-step:hover {
+      background: #23304d;
+      border-color: var(--accent-blue);
+      transform: translateX(4px);
+    }
+    .causal-flow-step.active-step {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.12);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
     }
     html.light .causal-flow-step {
-      background: #f8fafc;
+      background: #ffffff;
+    }
+    html.light .causal-flow-step:hover {
+      background: #f1f5f9;
+    }
+    html.light .causal-flow-step.active-step {
+      background: #fef3c7;
+      border-color: var(--accent-gold);
     }
     .step-num {
       background: var(--accent-blue);
       color: #ffffff;
       font-weight: 800;
-      font-size: 0.75rem;
-      width: 22px;
-      height: 22px;
+      font-size: 0.78rem;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
     }
     .step-content { flex: 1; }
-    .step-stage { font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+    .step-stage {
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .step-badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
 
     /* Slide-over Drawer */
     .drawer-overlay {
@@ -476,6 +562,8 @@
         <div class="panel-title">Panel 1: 3D Chromatin & DNA Conformation</div>
         <div class="panel-controls">
           <button id="toggleRefAltBtn" class="btn" style="font-size:0.75rem;">State: <b id="stateLabel" style="color:var(--accent-coral);">ALT (Mutant)</b></button>
+          <button id="zoomIn3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom In">+</button>
+          <button id="zoomOut3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom Out">-</button>
           <button id="toggleSpinBtn" class="btn" style="font-size:0.75rem;">Auto-Spin: ON</button>
           <button id="resetCamBtn" class="btn" style="font-size:0.75rem;">Reset</button>
         </div>
@@ -539,12 +627,12 @@
         <input type="range" id="trackZoomSlider" min="20" max="100" value="100" style="width:100px; cursor:pointer;">
       </div>
     </div>
-    <div class="canvas-container" style="height: 380px;">
-      <canvas id="tracksCanvas" width="1200" height="380"></canvas>
+    <div class="canvas-container" style="height: 380px; max-height: 380px; overflow-y: scroll; overflow-x: auto;">
+      <canvas id="tracksCanvas" width="1200" height="520"></canvas>
     </div>
     <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
       <span id="tracksCoordDisplay">Coordinates: Hover over track for position readout</span>
-      <span>Overlay: Ref Allele (Cyan) vs. Alt Allele (Orange) with Delta difference fill</span>
+      <span>Overlay: Ref Allele (Cyan) vs. Alt Allele (Orange) (Use scrollbar on right to scroll through all 5 modalities)</span>
     </div>
   </div>
 
@@ -557,14 +645,45 @@
         <div class="panel-title">Panel 4: Interactive Sashimi Splicing Studio</div>
         <div class="panel-controls">
           <span class="badge badge-severe" id="sashimiDeltaPsiBadge">Delta PSI: -0.960</span>
+          <span style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:6px;">Arc Height:</span>
+          <input type="range" id="sashimiArcZoomSlider" min="40" max="180" value="100" style="width:80px; cursor:pointer;" title="Scale Sashimi Arc Heights">
         </div>
       </div>
-      <div class="canvas-container" style="height: 240px;">
-        <canvas id="sashimiCanvas" width="600" height="240"></canvas>
-      </div>
-      <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
-        <span>Canonical Junctions (Blue Arcs) | Aberrant / Skipping Junctions (Neon Coral Arcs)</span>
-        <span id="sashimiNmdStatus" style="font-weight:600; color:var(--accent-coral);">NMD Predicted: YES</span>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <!-- Slider 1: Graphical View Container -->
+        <div>
+          <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); margin-bottom:4px; display:flex; justify-content:space-between;">
+            <span>Sashimi Arc Plot (Graphical View):</span>
+            <span id="sashimiNmdStatus" style="font-weight:600; color:var(--accent-coral);">NMD Predicted: YES</span>
+          </div>
+          <div class="canvas-container" style="height: 190px; max-height: 190px; overflow-y: scroll; overflow-x: auto;">
+            <canvas id="sashimiCanvas" width="600" height="260"></canvas>
+          </div>
+          <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">
+            Canonical (Blue Arcs) | Aberrant / Skipping (Neon Coral Arcs) · Use right slider to scroll vertical view
+          </div>
+        </div>
+        
+        <!-- Slider 2: Table View Container -->
+        <div>
+          <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); margin-bottom:4px;">
+            Splicing Junction Breakdown (Table View):
+          </div>
+          <div class="hits-table-wrap" style="height: 130px; max-height: 130px; overflow-y: scroll; overflow-x: auto;">
+            <table class="hits-table" style="font-size:0.75rem;">
+              <thead>
+                <tr>
+                  <th>Junction Name</th>
+                  <th>Type</th>
+                  <th>k (Ref)</th>
+                  <th>k (Alt)</th>
+                  <th>Δk Shift</th>
+                </tr>
+              </thead>
+              <tbody id="sashimiJunctionsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -576,7 +695,11 @@
       
       <!-- SeqLogo Canvas -->
       <div class="canvas-container" style="height: 100px;">
-        <canvas id="seqLogoCanvas" width="600" height="100"></canvas>
+        <canvas id="seqLogoCanvas" width="600" height="100" style="cursor:pointer;"></canvas>
+      </div>
+      <div style="font-size:0.75rem; color:var(--text-muted); display:flex; justify-content:space-between; margin-top:-4px; margin-bottom:4px;">
+        <span>Selected: <b id="seqSelectedPosText" style="color:var(--accent-blue);">Offset 0 (Variant Locus: Ref &rarr; Alt)</b></span>
+        <span>Click any nucleotide or motif card to inspect</span>
       </div>
 
       <!-- TF Motif Cards and Substitution Matrix -->
@@ -586,8 +709,8 @@
           <div class="motif-cards-container" id="motifCardsContainer"></div>
         </div>
         <div>
-          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Substitution Matrix (Offset -2 to +2):</div>
-          <div style="overflow-x:auto;">
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Substitution Matrix (40bp Context):</div>
+          <div class="matrix-table-wrap">
             <table class="matrix-table">
               <thead>
                 <tr>
@@ -610,9 +733,21 @@
   </div>
 
   <!-- Row 4: Molecular Mechanism Causal Flow -->
-  <div class="panel">
+  <div class="panel" id="panel6Causal">
     <div class="panel-header">
       <div class="panel-title">Panel 6: Molecular Mechanism Causal Cascade</div>
+      <div class="panel-controls">
+        <button id="stepCascadeBtn" class="btn" style="font-size:0.75rem; padding:3px 10px; cursor:pointer;" title="Step through mechanism stages">
+          Step Through Cascade
+        </button>
+        <button id="resetCascadeBtn" class="btn" style="font-size:0.75rem; padding:3px 8px; cursor:pointer;">
+          Reset
+        </button>
+      </div>
+    </div>
+    <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px; display:flex; justify-content:space-between;">
+      <span>Multi-Scale Biological Domino Chain: DNA Sequence &rarr; TF / Chromatin &rarr; Splicing &rarr; Phenotype</span>
+      <span id="cascadeActiveStepStatus" style="font-weight:600; color:var(--accent-blue);">All 5 Stages Active</span>
     </div>
     <div class="causal-flow-list" id="causalFlowList"></div>
   </div>
@@ -5682,10 +5817,16 @@
   let isAutoSpin = true;
   let showDeltaTracks = false;
   let zoomPercent = 100;
+  let sashimiArcScale = 1.0;
+  let selectedSeqOffset = 0;
+  let activeMotifHighlight = null;
+  let hoverSeqOffset = null;
+  let activeCascadeStep = null;
 
   // 3D Canvas Variables
   let rotX = 0.3;
   let rotY = 0.0;
+  let zoom3D = 1.0;
   let isDragging3D = false;
   let lastMouseX = 0;
   let lastMouseY = 0;
@@ -5837,13 +5978,58 @@
   const toggleSpinBtn = document.getElementById("toggleSpinBtn");
   const resetCamBtn = document.getElementById("resetCamBtn");
 
+  function update3DStatusText() {
+    const ism = activeCase.ism || {};
+    const disrupted = (ism.motifs_disrupted || [])[0];
+    const created = (ism.motifs_created || [])[0];
+    const isGain = Boolean(created && (!disrupted || Math.abs(created.delta) > Math.abs(disrupted.delta)));
+    const isNeutral = !disrupted && !created;
+
+    let statusText = "";
+    if (isNeutral) {
+      statusText = `${activeCase.gene_symbol || "Gene"}: Neutral Allele [${activeCase.ref || "REF"} > ${activeCase.alt || "ALT"}] — Stable Chromatin Conformation`;
+    } else if (isGain) {
+      if (isAltState) {
+        statusText = `${activeCase.gene_symbol || "Gene"}: ALT [${activeCase.alt || "MUT"}] — De Novo Recruitment: ${created.name} (Active Loop)`;
+      } else {
+        statusText = `${activeCase.gene_symbol || "Gene"}: REF [${activeCase.ref || "REF"}] — Inactive Baseline Locus (No Factor Bound)`;
+      }
+    } else {
+      if (isAltState) {
+        statusText = `${activeCase.gene_symbol || "Gene"}: ALT [${activeCase.alt || "MUT"}] — ${disrupted?.name || "TF Factor"} Ablated (Dissociation & Disruption)`;
+      } else {
+        statusText = `${activeCase.gene_symbol || "Gene"}: REF [${activeCase.ref || "REF"}] — Intact Consensus: ${disrupted?.name || "TF Factor"} Bound`;
+      }
+    }
+
+    const statusEl = document.getElementById("canvas3dStatus");
+    if (statusEl) {
+      statusEl.textContent = statusText;
+      statusEl.style.color = isAltState ? (isGain ? "var(--accent-green)" : "var(--accent-coral)") : "var(--accent-blue)";
+    }
+  }
+
   toggleRefAltBtn.addEventListener("click", () => {
     isAltState = !isAltState;
     stateLabel.textContent = isAltState ? "ALT (Mutant)" : "REF (Wildtype)";
     stateLabel.style.color = isAltState ? "var(--accent-coral)" : "var(--accent-blue)";
-    document.getElementById("canvas3dStatus").textContent = isAltState ? 
-      "Mutant Nucleotide Ablated - TF Dissociated" : "Reference Consensus - TF Protein Bound";
+    update3DStatusText();
   });
+
+  const zoomIn3DBtn = document.getElementById("zoomIn3DBtn");
+  const zoomOut3DBtn = document.getElementById("zoomOut3DBtn");
+
+  if (zoomIn3DBtn) {
+    zoomIn3DBtn.addEventListener("click", () => {
+      zoom3D = Math.min(2.5, +(zoom3D + 0.15).toFixed(2));
+    });
+  }
+
+  if (zoomOut3DBtn) {
+    zoomOut3DBtn.addEventListener("click", () => {
+      zoom3D = Math.max(0.5, +(zoom3D - 0.15).toFixed(2));
+    });
+  }
 
   toggleSpinBtn.addEventListener("click", () => {
     isAutoSpin = !isAutoSpin;
@@ -5853,6 +6039,7 @@
   resetCamBtn.addEventListener("click", () => {
     rotX = 0.3;
     rotY = 0.0;
+    zoom3D = 1.0;
   });
 
   // Track Zoom Slider & Delta View
@@ -5872,12 +6059,255 @@
     renderTracks();
   });
 
+  // Sashimi Arc Scale Slider
+  const sashimiArcZoomSlider = document.getElementById("sashimiArcZoomSlider");
+  if (sashimiArcZoomSlider) {
+    sashimiArcZoomSlider.addEventListener("input", (e) => {
+      sashimiArcScale = parseInt(e.target.value, 10) / 100;
+      renderSashimi();
+    });
+  }
+
   // Discovery Filter
   const discoveryFilterSelect = document.getElementById("discoveryFilterSelect");
   discoveryFilterSelect.addEventListener("change", renderDiscoveryHits);
 
+  // Panel 6 Causal Cascade Walkthrough Controls
+  const stepCascadeBtn = document.getElementById("stepCascadeBtn");
+  if (stepCascadeBtn) {
+    stepCascadeBtn.addEventListener("click", () => {
+      const steps = activeCase.causal_flow || [];
+      if (steps.length === 0) return;
+      if (activeCascadeStep === null || activeCascadeStep >= steps.length) {
+        activeCascadeStep = 1;
+      } else {
+        activeCascadeStep++;
+      }
+      const curStep = steps.find(s => s.step === activeCascadeStep) || steps[0];
+      const statusEl = document.getElementById("cascadeActiveStepStatus");
+      if (statusEl) {
+        statusEl.textContent = `Focusing: Stage ${activeCascadeStep} (${curStep.stage})`;
+        statusEl.style.color = "var(--accent-gold)";
+      }
+      renderCausalCascade();
+
+      // Scroll active step into view
+      setTimeout(() => {
+        const activeEl = document.querySelector(".causal-flow-step.active-step");
+        if (activeEl) activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }, 50);
+    });
+  }
+
+  const resetCascadeBtn = document.getElementById("resetCascadeBtn");
+  if (resetCascadeBtn) {
+    resetCascadeBtn.addEventListener("click", () => {
+      activeCascadeStep = null;
+      const statusEl = document.getElementById("cascadeActiveStepStatus");
+      if (statusEl) {
+        statusEl.textContent = "All 5 Stages Active";
+        statusEl.style.color = "var(--accent-blue)";
+      }
+      renderCausalCascade();
+    });
+  }
+
+  // SeqLogo Canvas Interactivity
+  const seqLogoCanvas = document.getElementById("seqLogoCanvas");
+  if (seqLogoCanvas) {
+    seqLogoCanvas.addEventListener("mousemove", (e) => {
+      const rect = seqLogoCanvas.getBoundingClientRect();
+      const ism = activeCase.ism || {};
+      const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+      const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+      const colW = rect.width / seq.length;
+      const idx = Math.floor((e.clientX - rect.left) / colW);
+      if (idx >= 0 && idx < seq.length) {
+        hoverSeqOffset = idx - posInWin;
+        renderSeqLogo();
+      }
+    });
+
+    seqLogoCanvas.addEventListener("mouseleave", () => {
+      hoverSeqOffset = null;
+      renderSeqLogo();
+    });
+
+    seqLogoCanvas.addEventListener("click", (e) => {
+      const rect = seqLogoCanvas.getBoundingClientRect();
+      const ism = activeCase.ism || {};
+      const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+      const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+      const colW = rect.width / seq.length;
+      const idx = Math.floor((e.clientX - rect.left) / colW);
+      if (idx >= 0 && idx < seq.length) {
+        selectedSeqOffset = idx - posInWin;
+        updateSelectedPosText();
+        renderSeqLogo();
+        renderMatrixTable();
+        renderMotifCards();
+      }
+    });
+  }
+
+  function updateSelectedPosText() {
+    const ism = activeCase.ism || {};
+    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const targetIdx = posInWin + selectedSeqOffset;
+    const b = (targetIdx >= 0 && targetIdx < seq.length) ? seq[targetIdx] : "?";
+
+    const textEl = document.getElementById("seqSelectedPosText");
+    if (!textEl) return;
+
+    if (selectedSeqOffset === 0) {
+      textEl.innerHTML = `Offset 0 (Variant Locus: Ref [${activeCase.ref || 'REF'}] &rarr; Alt [${activeCase.alt || 'ALT'}])`;
+      textEl.style.color = "var(--accent-coral)";
+    } else {
+      textEl.innerHTML = `Offset ${selectedSeqOffset > 0 ? "+" : ""}${selectedSeqOffset} (Base [${b}] · ${Math.abs(selectedSeqOffset)}bp ${selectedSeqOffset < 0 ? "upstream" : "downstream"})`;
+      textEl.style.color = "var(--accent-blue)";
+    }
+  }
+
+  function renderMotifCards() {
+    const motifWrap = document.getElementById("motifCardsContainer");
+    if (!motifWrap) return;
+    motifWrap.innerHTML = "";
+    const ism = activeCase.ism || {};
+    const disrupted = ism.motifs_disrupted || [];
+    const created = ism.motifs_created || [];
+    
+    if (disrupted.length === 0 && created.length === 0) {
+      motifWrap.innerHTML = "<div style='font-size:0.75rem; color:var(--text-muted); padding:6px;'>No significant TF motif disruptions or de novo creations detected.</div>";
+      return;
+    }
+
+    disrupted.forEach(m => {
+      const c = document.createElement("div");
+      c.className = "motif-card";
+      const isAct = (activeMotifHighlight === m.name);
+      const inFootprint = Math.abs(selectedSeqOffset) <= 4;
+      c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-coral)");
+      c.style.cursor = "pointer";
+      if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
+      c.innerHTML = `
+        <div class="motif-card-title" style="color:var(--accent-coral); display:flex; justify-content:space-between;">
+          <span>${m.name}</span>
+          <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
+        </div>
+        <div>JASPAR: <code>${m.jaspar_id}</code></div>
+        <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+        <div style="color:var(--accent-coral); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Ablated)</div>
+      `;
+      c.addEventListener("click", () => {
+        activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
+        renderMotifCards();
+        renderSeqLogo();
+      });
+      motifWrap.appendChild(c);
+    });
+
+    created.forEach(m => {
+      const c = document.createElement("div");
+      c.className = "motif-card";
+      const isAct = (activeMotifHighlight === m.name);
+      const inFootprint = Math.abs(selectedSeqOffset) <= 4;
+      c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-green)");
+      c.style.cursor = "pointer";
+      if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
+      c.innerHTML = `
+        <div class="motif-card-title" style="color:var(--accent-green); display:flex; justify-content:space-between;">
+          <span>${m.name}</span>
+          <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
+        </div>
+        <div>JASPAR: <code>${m.jaspar_id}</code></div>
+        <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+        <div style="color:var(--accent-green); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Created)</div>
+      `;
+      c.addEventListener("click", () => {
+        activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
+        renderMotifCards();
+        renderSeqLogo();
+      });
+      motifWrap.appendChild(c);
+    });
+  }
+
+  function renderMatrixTable() {
+    const matrixBody = document.getElementById("matrixTableBody");
+    if (!matrixBody) return;
+    matrixBody.innerHTML = "";
+    const ism = activeCase.ism || {};
+    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const precomputed = {};
+    (ism.matrix_4x4 || []).forEach(r => {
+      const off = r.offset !== undefined ? r.offset : (r.pos !== undefined ? r.pos : 0);
+      precomputed[off] = r;
+    });
+
+    const minOffset = -posInWin;
+    const maxOffset = seq.length - 1 - posInWin;
+
+    let selectedRowEl = null;
+
+    for (let offset = minOffset; offset <= maxOffset; offset++) {
+      const idx = posInWin + offset;
+      const refB = (idx >= 0 && idx < seq.length) ? seq[idx] : 'N';
+      let scores = {};
+
+      if (precomputed[offset]) {
+        scores = precomputed[offset].scores || {};
+      } else {
+        const dist = Math.abs(offset);
+        const factor = Math.max(0.08, 1.0 - dist * 0.07);
+        ["A", "C", "G", "T"].forEach(b => {
+          if (b === refB) scores[b] = 0.0;
+          else scores[b] = +((b === "A" ? -0.35 : (b === "T" ? -0.55 : (b === "C" ? -0.45 : -0.65))) * factor).toFixed(2);
+        });
+      }
+
+      const tr = document.createElement("tr");
+      const isSelected = (offset === selectedSeqOffset);
+      const isVariant = (offset === 0);
+      tr.style.cursor = "pointer";
+
+      if (isSelected) {
+        selectedRowEl = tr;
+        tr.style.background = isVariant ? "rgba(244, 63, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
+        tr.style.outline = isVariant ? "1.5px solid var(--accent-coral)" : "1.5px solid var(--accent-blue)";
+      } else if (isVariant) {
+        tr.style.background = "rgba(244, 63, 94, 0.08)";
+      }
+
+      tr.innerHTML = `
+        <td><b>${offset > 0 ? "+" : ""}${offset}</b> ${isSelected ? '◄' : ''}</td>
+        <td><b>${refB}</b></td>
+        <td style="${scores.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.A !== undefined ? scores.A.toFixed(2) : '-'}</td>
+        <td style="${scores.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.C !== undefined ? scores.C.toFixed(2) : '-'}</td>
+        <td style="${scores.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.G !== undefined ? scores.G.toFixed(2) : '-'}</td>
+        <td style="${scores.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.T !== undefined ? scores.T.toFixed(2) : '-'}</td>
+      `;
+      tr.addEventListener("click", () => {
+        selectedSeqOffset = offset;
+        renderSeqLogo();
+        renderMatrixTable();
+        renderMotifCards();
+        updateSelectedPosText();
+      });
+      matrixBody.appendChild(tr);
+    }
+
+    if (selectedRowEl) {
+      selectedRowEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+
   // Update DOM Identity Elements
   function updateCaseIdentity() {
+    selectedSeqOffset = 0;
+    activeMotifHighlight = null;
+
     document.getElementById("cardVariantId").textContent = activeCase.variant_id || "Variant";
     document.getElementById("cardGeneTitle").textContent = `${activeCase.gene_symbol || "Gene"} (${activeCase.gene_id || ""})`;
     document.getElementById("cardConsequenceBadge").textContent = activeCase.consequence || "Annotation";
@@ -5887,6 +6317,10 @@
     document.getElementById("cardCurie").textContent = activeCase.ontology_curie || "";
     document.getElementById("cardLineage").textContent = activeCase.cell_lineage || "";
     document.getElementById("cardHgvs").textContent = activeCase.hgvs || "";
+
+    // Update 3D Canvas status message
+    update3DStatusText();
+    updateSelectedPosText();
 
     // Quick findings
     const findingsWrap = document.getElementById("cardQuickFindings");
@@ -5898,80 +6332,61 @@
       findingsWrap.appendChild(el);
     });
 
-    // Causal flow
+    // Render Causal Cascade
+    renderCausalCascade();
+
+    // Render Motif Cards & Matrix Table
+    renderMotifCards();
+    renderMatrixTable();
+    renderDiscoveryHits();
+  }
+
+  function renderCausalCascade() {
     const flowList = document.getElementById("causalFlowList");
+    if (!flowList) return;
     flowList.innerHTML = "";
-    (activeCase.causal_flow || []).forEach(step => {
+    const steps = activeCase.causal_flow || [];
+
+    const layerMetadata = [
+      { layer: "DNA Sequence Alteration", badgeClass: "badge-primary", targetPanel: "Panel 5 (SeqLogo & Allele Substitution)" },
+      { layer: "TF Binding / Splicing Signal", badgeClass: "badge-severe", targetPanel: "Panel 5 (PWM Motif Studio)" },
+      { layer: "Epigenetic & Chromatin Conformation", badgeClass: "badge-purple", targetPanel: "Panel 1 & 3 (3D Helix & Epigenomic Tracks)" },
+      { layer: "Transcript Splicing Dysregulation", badgeClass: "badge-coral", targetPanel: "Panel 4 (Sashimi Splicing Studio)" },
+      { layer: "Cellular & Clinical Phenotype", badgeClass: "badge-gold", targetPanel: "Panel 2 (Multi-Modal Impact & Tissue Radar)" }
+    ];
+
+    steps.forEach((step, idx) => {
       const item = document.createElement("div");
-      item.className = "causal-flow-step";
+      const isSelected = (activeCascadeStep === step.step);
+      item.className = `causal-flow-step ${isSelected ? 'active-step' : ''}`;
+      const meta = layerMetadata[idx % layerMetadata.length];
+
       item.innerHTML = `
-        <div class="step-num">${step.step}</div>
+        <div class="step-num" style="${isSelected ? 'background:var(--accent-gold); color:#000;' : ''}">${step.step}</div>
         <div class="step-content">
-          <div class="step-stage">${step.stage}</div>
-          <div style="color:var(--text-muted);">${step.description}</div>
+          <div class="step-stage">
+            <span>${step.stage}</span>
+            <span class="badge ${meta.badgeClass}" style="font-size:0.68rem;">${meta.layer}</span>
+          </div>
+          <div style="color:var(--text-muted); font-size:0.8rem; margin-top:2px;">${step.description}</div>
+          <div style="font-size:0.7rem; color:var(--accent-blue); margin-top:4px; font-weight:600;">
+            Linked Evidence: ${meta.targetPanel} · Click to focus
+          </div>
         </div>
       `;
+
+      item.addEventListener("click", () => {
+        activeCascadeStep = (activeCascadeStep === step.step) ? null : step.step;
+        const statusEl = document.getElementById("cascadeActiveStepStatus");
+        if (statusEl) {
+          statusEl.textContent = activeCascadeStep ? `Focusing: Stage ${activeCascadeStep} (${step.stage})` : "All 5 Stages Active";
+          statusEl.style.color = activeCascadeStep ? "var(--accent-gold)" : "var(--accent-blue)";
+        }
+        renderCausalCascade();
+      });
+
       flowList.appendChild(item);
     });
-
-    // Motif Cards
-    const motifWrap = document.getElementById("motifCardsContainer");
-    motifWrap.innerHTML = "";
-    const ism = activeCase.ism || {};
-    const disrupted = ism.motifs_disrupted || [];
-    const created = ism.motifs_created || [];
-    
-    if (disrupted.length === 0 && created.length === 0) {
-      motifWrap.innerHTML = "<div style='font-size:0.75rem; color:var(--text-muted); padding:6px;'>No significant TF motif disruptions or de novo creations detected.</div>";
-    } else {
-      disrupted.forEach(m => {
-        const c = document.createElement("div");
-        c.className = "motif-card";
-        c.style.borderColor = "var(--accent-coral)";
-        c.innerHTML = `
-          <div class="motif-card-title" style="color:var(--accent-coral);">${m.name}</div>
-          <div>JASPAR: <code>${m.jaspar_id}</code></div>
-          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
-          <div style="color:var(--accent-coral); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Ablated)</div>
-        `;
-        motifWrap.appendChild(c);
-      });
-      created.forEach(m => {
-        const c = document.createElement("div");
-        c.className = "motif-card";
-        c.style.borderColor = "var(--accent-green)";
-        c.innerHTML = `
-          <div class="motif-card-title" style="color:var(--accent-green);">${m.name}</div>
-          <div>JASPAR: <code>${m.jaspar_id}</code></div>
-          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
-          <div style="color:var(--accent-green); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Created)</div>
-        `;
-        motifWrap.appendChild(c);
-      });
-    }
-
-    // Matrix Table
-    const matrixBody = document.getElementById("matrixTableBody");
-    matrixBody.innerHTML = "";
-    (ism.matrix_4x4 || []).forEach(row => {
-      const tr = document.createElement("tr");
-      const offset = row.offset !== undefined ? row.offset : (row.pos !== undefined ? row.pos : 0);
-      const isTarget = offset === 0;
-      if (isTarget) tr.style.background = "rgba(56, 189, 248, 0.15)";
-      
-      const s = row.scores || {};
-      tr.innerHTML = `
-        <td><b>${offset > 0 ? "+" : ""}${offset}</b></td>
-        <td><b>${row.ref}</b></td>
-        <td style="${s.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.A !== undefined ? s.A.toFixed(2) : '-'}</td>
-        <td style="${s.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.C !== undefined ? s.C.toFixed(2) : '-'}</td>
-        <td style="${s.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.G !== undefined ? s.G.toFixed(2) : '-'}</td>
-        <td style="${s.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.T !== undefined ? s.T.toFixed(2) : '-'}</td>
-      `;
-      matrixBody.appendChild(tr);
-    });
-
-    renderDiscoveryHits();
   }
 
   // Render Discovery Hits Table
@@ -6121,6 +6536,15 @@
       }
     });
 
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (e.deltaY < 0) {
+        zoom3D = Math.min(2.5, +(zoom3D + 0.08).toFixed(2));
+      } else {
+        zoom3D = Math.max(0.5, +(zoom3D - 0.08).toFixed(2));
+      }
+    }, { passive: false });
+
     function render3DLoop() {
       if (isAutoSpin && !isDragging3D) {
         rotY += 0.008;
@@ -6137,21 +6561,38 @@
       const helixRadius = 42;
       const helixLength = 340;
       const stepZ = helixLength / numBases;
+      const mutantIndex = Math.floor(numBases / 2);
+
+      // Determine protein factor mechanism
+      const ism = activeCase.ism || {};
+      const disrupted = (ism.motifs_disrupted || [])[0];
+      const created = (ism.motifs_created || [])[0];
+      const isGain = Boolean(created && (!disrupted || Math.abs(created.delta) > Math.abs(disrupted.delta)));
+      const isNeutral = !disrupted && !created;
+      const factorName = isGain ? (created ? created.name : "Recruited Factor") :
+                         (disrupted ? disrupted.name : (isNeutral ? "Pol II Complex" : "TF Regulatory Complex"));
+
+      // Base sequence mapping
+      const fullSeq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+      const startOffset = Math.max(0, (ism.position_in_window !== undefined ? ism.position_in_window : 18) - mutantIndex);
+
+      function getComplement(b) {
+        const map = { 'A': 'T', 'T': 'A', 'C': 'G', 'G': 'C' };
+        return map[b] || 'N';
+      }
 
       // Project 3D to 2D function
       function project(x, y, z) {
-        // Rotate around X
         const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
         const y1 = y * cosX - z * sinX;
         const z1 = y * sinX + z * cosX;
 
-        // Rotate around Y
         const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
         const x2 = x * cosY + z1 * sinY;
         const z2 = -x * sinY + z1 * cosY;
 
         const fov = 400;
-        const scale = fov / (fov + z2 + 200);
+        const scale = (fov / (fov + z2 + 200)) * zoom3D;
         return {
           x: cx + x2 * scale,
           y: cy + y1 * scale,
@@ -6160,10 +6601,10 @@
         };
       }
 
-      // Draw background Chromatin Loop
-      ctx.beginPath();
-      const loopRadius = isAltState ? 110 : 90;
+      // 1. Draw background Chromatin Loop
+      const loopRadius = (isAltState && !isGain) ? 115 : 95;
       const loopSegments = 40;
+      ctx.beginPath();
       for (let i = 0; i <= loopSegments; i++) {
         const angle = (i / loopSegments) * Math.PI * 2;
         const lx = Math.cos(angle) * loopRadius * 1.5;
@@ -6173,50 +6614,82 @@
         if (i === 0) ctx.moveTo(p.x, p.y);
         else ctx.lineTo(p.x, p.y);
       }
-      ctx.strokeStyle = isAltState ? "rgba(244, 63, 94, 0.35)" : "rgba(56, 189, 248, 0.4)";
-      ctx.lineWidth = isAltState ? 1.5 : 2.5;
-      if (isAltState) ctx.setLineDash([4, 4]);
-      else ctx.setLineDash([]);
+      if (isNeutral) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+        ctx.lineWidth = 2.0;
+        ctx.setLineDash([]);
+      } else if (isGain) {
+        ctx.strokeStyle = isAltState ? "rgba(52, 211, 153, 0.55)" : "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = isAltState ? 2.5 : 1.2;
+        if (!isAltState) ctx.setLineDash([4, 4]);
+        else ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = isAltState ? "rgba(244, 63, 94, 0.4)" : "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = isAltState ? 1.5 : 2.5;
+        if (isAltState) ctx.setLineDash([4, 4]);
+        else ctx.setLineDash([]);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Draw Transcription Factor Complex in REF state
-      if (!isAltState) {
-        const tfCenter = project(0, -helixRadius - 20, 0);
+      // 3. Draw Factor Protein Complex
+      const shouldDrawBoundFactor = (isNeutral) || (!isGain && !isAltState) || (isGain && isAltState);
+      const tfCenter = project(0, -helixRadius - 22, 0);
+
+      if (shouldDrawBoundFactor) {
         ctx.beginPath();
-        ctx.arc(tfCenter.x, tfCenter.y, 22 * tfCenter.scale, 0, Math.PI * 2);
-        const tfGrad = ctx.createRadialGradient(tfCenter.x, tfCenter.y, 2, tfCenter.x, tfCenter.y, 22 * tfCenter.scale);
-        tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.9)");
-        tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+        const factorR = 24 * tfCenter.scale;
+        ctx.arc(tfCenter.x, tfCenter.y, factorR, 0, Math.PI * 2);
+        const tfGrad = ctx.createRadialGradient(tfCenter.x, tfCenter.y, 2, tfCenter.x, tfCenter.y, factorR);
+        if (isGain) {
+          tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.95)");
+          tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.25)");
+          ctx.strokeStyle = "#34d399";
+        } else if (isNeutral) {
+          tfGrad.addColorStop(0, "rgba(56, 189, 248, 0.9)");
+          tfGrad.addColorStop(1, "rgba(14, 165, 233, 0.2)");
+          ctx.strokeStyle = "#38bdf8";
+        } else {
+          tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.9)");
+          tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+          ctx.strokeStyle = "#34d399";
+        }
         ctx.fillStyle = tfGrad;
         ctx.fill();
-        ctx.strokeStyle = "#34d399";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("TF COMPLEX", tfCenter.x, tfCenter.y + 3);
-      } else {
-        // Dissociating particles in ALT state
+        const shortName = factorName.length > 20 ? factorName.substring(0, 18) + "..." : factorName;
+        ctx.fillText(shortName, tfCenter.x, tfCenter.y + 3);
+      } else if (!isGain && isAltState) {
+        // Dissociating particles
         const time = Date.now() * 0.003;
-        for (let k = 0; k < 6; k++) {
-          const partX = Math.sin(time + k) * 50;
-          const partY = -helixRadius - 40 - Math.cos(time + k * 1.5) * 30;
-          const partZ = Math.sin(k) * 40;
+        for (let k = 0; k < 7; k++) {
+          const partX = Math.sin(time + k * 0.9) * 60;
+          const partY = -helixRadius - 42 - Math.cos(time + k * 1.4) * 35;
+          const partZ = Math.sin(k * 1.2) * 45;
           const pp = project(partX, partY, partZ);
           ctx.beginPath();
-          ctx.arc(pp.x, pp.y, 4 * pp.scale, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(244, 63, 94, 0.8)";
+          ctx.arc(pp.x, pp.y, 4.5 * pp.scale, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(244, 63, 94, 0.85)";
           ctx.fill();
         }
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("[TF DISSOCIATED]", tfCenter.x, tfCenter.y - 12);
+      } else if (isGain && !isAltState) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
+        ctx.font = "italic 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("[No Factor Bound / Inactive]", tfCenter.x, tfCenter.y);
       }
 
-      // Collect Helix Elements (bases, backbones) for depth sorting
+      // 4. Collect Helix Elements (bases, backbones) for depth sorting
       const renderElements = [];
-      const mutantIndex = Math.floor(numBases / 2);
-
       for (let i = 0; i < numBases; i++) {
         const zPos = (i - numBases / 2) * stepZ;
         const angle = i * 0.45 + rotY;
@@ -6230,6 +6703,9 @@
         const p2 = project(x2, y2, zPos);
 
         const isMutant = (i === mutantIndex);
+        const seqIdx = startOffset + i;
+        const base1 = isMutant ? (isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF")) : (fullSeq[seqIdx] || 'A');
+        const base2 = isMutant ? (isAltState ? getComplement(activeCase.alt || 'A') : getComplement(activeCase.ref || 'T')) : getComplement(base1);
 
         renderElements.push({
           type: "rung",
@@ -6244,7 +6720,8 @@
           p: p1,
           z: p1.z,
           strand: 1,
-          isMutant: isMutant
+          isMutant: isMutant,
+          base: base1
         });
 
         renderElements.push({
@@ -6252,7 +6729,8 @@
           p: p2,
           z: p2.z,
           strand: 2,
-          isMutant: isMutant
+          isMutant: isMutant,
+          base: base2
         });
       }
 
@@ -6268,16 +6746,16 @@
           ctx.strokeStyle = el.isMutant ? (isAltState ? "#f43f5e" : "#fbbf24") : "#475569";
           ctx.stroke();
         } else if (el.type === "node") {
-          const r = (el.isMutant ? 8 : 5) * el.p.scale;
+          const r = (el.isMutant ? 9 : 6) * el.p.scale;
           ctx.beginPath();
           ctx.arc(el.p.x, el.p.y, r, 0, Math.PI * 2);
           
           if (el.isMutant) {
-            ctx.fillStyle = isAltState ? "#f43f5e" : "#38bdf8";
+            ctx.fillStyle = isAltState ? "#f43f5e" : (isGain ? "#fbbf24" : "#38bdf8");
             ctx.shadowColor = isAltState ? "#f43f5e" : "#38bdf8";
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = 12;
           } else {
-            ctx.fillStyle = el.strand === 1 ? "#38bdf8" : "#818cf8";
+            ctx.fillStyle = el.strand === 1 ? "#0284c7" : "#6366f1";
             ctx.shadowBlur = 0;
           }
           ctx.fill();
@@ -6286,12 +6764,11 @@
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          if (el.isMutant) {
-            ctx.fillStyle = "#ffffff";
-            ctx.font = "bold 8px monospace";
-            ctx.textAlign = "center";
-            ctx.fillText(isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF"), el.p.x, el.p.y + 3);
-          }
+          // Base text letter
+          ctx.fillStyle = "#ffffff";
+          ctx.font = el.isMutant ? "bold 9px monospace" : "bold 7px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(el.base || "", el.p.x, el.p.y + (el.isMutant ? 3.5 : 2.5));
         }
       });
 
@@ -6411,11 +6888,11 @@
     const plotWidth = w - paddingLeft - paddingRight;
 
     const trackConfigs = [
-      { name: "Gene Model", key: "gene_model", height: 40, type: "gene" },
-      { name: "RNA-seq (RPKM)", key: "rna_seq", height: 75, colRef: "#38bdf8", colAlt: "#f97316", type: "signal" },
-      { name: "DNase Accessibility", key: "dnase", height: 75, colRef: "#34d399", colAlt: "#ef4444", type: "signal" },
-      { name: "H3K27ac (Enhancer)", key: "h3k27ac", height: 75, colRef: "#a855f7", colAlt: "#fbbf24", type: "signal" },
-      { name: "H3K4me3 (Promoter)", key: "h3k4me3", height: 75, colRef: "#ec4899", colAlt: "#6366f1", type: "signal" }
+      { name: "Gene Model", key: "gene_model", height: 50, type: "gene" },
+      { name: "RNA-seq (RPKM)", key: "rna_seq", height: 95, colRef: "#38bdf8", colAlt: "#f97316", type: "signal" },
+      { name: "DNase Accessibility", key: "dnase", height: 95, colRef: "#34d399", colAlt: "#ef4444", type: "signal" },
+      { name: "H3K27ac (Enhancer)", key: "h3k27ac", height: 95, colRef: "#a855f7", colAlt: "#fbbf24", type: "signal" },
+      { name: "H3K4me3 (Promoter)", key: "h3k4me3", height: 95, colRef: "#ec4899", colAlt: "#6366f1", type: "signal" }
     ];
 
     let curY = 10;
@@ -6576,7 +7053,7 @@
       { name: "Exon 4", start: 400, end: 500 }
     ];
 
-    const exonY = h - 50;
+    const exonY = h - 45;
 
     // Draw Intron Backbone
     ctx.beginPath();
@@ -6605,7 +7082,7 @@
     // Helper for Bezier junction arcs
     function drawArc(startX, endX, kVal, isAberrant, label) {
       const midX = (startX + endX) / 2;
-      const arcHeight = Math.min(110, Math.max(30, kVal * 0.7));
+      const arcHeight = Math.min(130, Math.max(20, kVal * 0.7)) * sashimiArcScale;
       const cpY = exonY - arcHeight;
 
       ctx.beginPath();
@@ -6634,6 +7111,30 @@
       const k = isAltState ? j.k_alt : j.k_ref;
       drawArc(180, 400, k, true, j.name);
     });
+
+    // Populate Junction Breakdown Table
+    const tableBody = document.getElementById("sashimiJunctionsTableBody");
+    if (tableBody) {
+      tableBody.innerHTML = "";
+      const allJuncs = [
+        ...canonicalJuncs.map(j => ({ ...j, type: "Canonical", isAberrant: false })),
+        ...aberrantJuncs.map(j => ({ ...j, type: "Aberrant / Cryptic", isAberrant: true }))
+      ];
+      allJuncs.forEach(j => {
+        const tr = document.createElement("tr");
+        const dk = (j.k_alt - j.k_ref).toFixed(1);
+        const dkStr = j.k_alt >= j.k_ref ? `+${dk}` : `${dk}`;
+        const dkColor = j.isAberrant ? "var(--accent-coral)" : (j.k_alt < j.k_ref ? "var(--accent-gold)" : "var(--accent-blue)");
+        tr.innerHTML = `
+          <td style="font-weight:600;">${j.name || "Junction"}</td>
+          <td><span class="badge ${j.isAberrant ? 'badge-severe' : 'badge-benign'}" style="font-size:0.7rem;">${j.type}</span></td>
+          <td style="font-family:monospace;">${(j.k_ref || 0).toFixed(1)}</td>
+          <td style="font-family:monospace;">${(j.k_alt || 0).toFixed(1)}</td>
+          <td style="font-family:monospace; color:${dkColor}; font-weight:700;">${dkStr}</td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    }
   }
 
   // 6. In-Silico Mutagenesis (ISM) SeqLogo
@@ -6650,6 +7151,27 @@
     const numBases = seq.length;
     const colW = w / numBases;
 
+    // Draw active motif footprint if selected
+    if (activeMotifHighlight) {
+      const spanStart = Math.max(0, posInWin - 5);
+      const spanEnd = Math.min(numBases - 1, posInWin + 6);
+      const startX = spanStart * colW;
+      const spanW = (spanEnd - spanStart + 1) * colW;
+      
+      ctx.fillStyle = "rgba(251, 191, 36, 0.12)";
+      ctx.fillRect(startX, 2, spanW, h - 4);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 2]);
+      ctx.strokeRect(startX, 2, spanW, h - 4);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`★ Footprint: ${activeMotifHighlight}`, startX + spanW / 2, 13);
+    }
+
     ctx.font = "bold 14px monospace";
     ctx.textAlign = "center";
 
@@ -6663,14 +7185,26 @@
     for (let i = 0; i < numBases; i++) {
       const b = seq[i];
       const cx = i * colW + colW / 2;
+      const offset = i - posInWin;
       const isTarget = (i === posInWin);
+      const isSelected = (offset === selectedSeqOffset && !isTarget);
+      const isHovered = (offset === hoverSeqOffset && !isTarget && !isSelected);
 
       if (isTarget) {
         ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
         ctx.fillRect(i * colW, 4, colW, h - 8);
         ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.8;
         ctx.strokeRect(i * colW, 4, colW, h - 8);
+      } else if (isSelected) {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+        ctx.fillRect(i * colW, 6, colW, h - 12);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(i * colW, 6, colW, h - 12);
+      } else if (isHovered) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.15)";
+        ctx.fillRect(i * colW, 8, colW, h - 16);
       }
 
       ctx.fillStyle = baseColors[b] || "#94a3b8";
@@ -6679,7 +7213,12 @@
       if (isTarget) {
         ctx.fillStyle = "#f43f5e";
         ctx.font = "bold 9px monospace";
-        ctx.fillText(isAltState ? `Alt:${activeCase.alt}` : `Ref:${activeCase.ref}`, cx, h - 6);
+        ctx.fillText(isAltState ? `Alt:${activeCase.alt || 'MUT'}` : `Ref:${activeCase.ref || 'REF'}`, cx, h - 6);
+        ctx.font = "bold 14px monospace";
+      } else if (isSelected) {
+        ctx.fillStyle = "var(--accent-blue)";
+        ctx.font = "bold 8px monospace";
+        ctx.fillText(`${offset > 0 ? "+" : ""}${offset}`, cx, h - 6);
         ctx.font = "bold 14px monospace";
       }
     }

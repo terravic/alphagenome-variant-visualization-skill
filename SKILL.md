@@ -11,7 +11,7 @@ description: >-
 
 This skill provides an automated workflow to predict, interpret, and visually present the functional regulatory consequences of human genetic variants across 11 modalities (RNA-seq, DNase-seq, ChIP-seq H3K27ac/H3K4me3/CTCF/TF, Splicing Site Usage, Splicing Junctions, CAGE, PRO-CAP).
 
-It compiles findings into static analysis reports and generates self-contained, interactive HTML5/Canvas/WebGL visual dashboards (`ui/alphagenome_dashboard.html`).
+It compiles findings into static analysis reports and generates self-contained, interactive HTML5 and WebGL visual dashboards (`ui/alphagenome_dashboard.html`).
 
 ---
 

@@ -1,0 +1,6711 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AlphaGenome Variant Visualization</title>
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-card: #131b2e;
+      --bg-card-hover: #1c2640;
+      --border-color: #233252;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-coral: #f43f5e;
+      --accent-gold: #fbbf24;
+      --accent-green: #34d399;
+      --accent-purple: #a855f7;
+    }
+
+    html.light {
+      --bg-main: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f8fafc;
+      --border-color: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent-blue: #0284c7;
+      --accent-coral: #e11d48;
+      --accent-gold: #d97706;
+      --accent-green: #059669;
+      --accent-purple: #7c3aed;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 16px;
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Layout Containers */
+    .dashboard-container {
+      max-width: 1560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+    .top-bar-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .top-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons & Controls */
+    .btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover {
+      background: #334155;
+      border-color: #475569;
+    }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+    }
+    .select-dropdown {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border-color);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      max-width: 380px;
+    }
+    html.light .select-dropdown {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    html.light .btn {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    html.light .btn:hover {
+      background: #cbd5e1;
+    }
+
+    /* Header Identity Card */
+    .identity-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .identity-card { grid-template-columns: 1fr; }
+    }
+    .variant-main-badge {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-family: ui-monospace, monospace;
+      color: var(--accent-blue);
+      margin-bottom: 4px;
+    }
+    .variant-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.82rem;
+      margin-top: 6px;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: inline-block;
+    }
+    .badge-primary { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid var(--accent-blue); }
+    .badge-severe { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
+    .badge-gain { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); border: 1px solid var(--border-color); }
+
+    /* Gauge */
+    .gauge-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .gauge-canvas { width: 160px; height: 95px; }
+    .gauge-val { font-size: 1.25rem; font-weight: 800; font-family: ui-monospace, monospace; margin-top: 2px; }
+    .gauge-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* Quick findings bar */
+    .quick-findings-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .finding-tag {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    html.light .finding-tag {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    /* Grid for Panels */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1080px) {
+      .grid-2col { grid-template-columns: 1fr; }
+    }
+
+    /* Panel Base */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 8px;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-main);
+    }
+    .panel-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* Canvas Elements */
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      background: #080d18;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+    html.light .canvas-container {
+      background: #f8fafc;
+    }
+    canvas { display: block; width: 100%; }
+
+    /* Discovery Hits Table */
+    .hits-table-wrap {
+      max-height: 230px;
+      overflow-y: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
+    .hits-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    .hits-table th, .hits-table td {
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .hits-table th {
+      background: #1e293b;
+      position: sticky;
+      top: 0;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    html.light .hits-table th {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    /* Motif cards */
+    .motif-cards-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .motif-card {
+      background: #1e293b;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.8rem;
+    }
+    html.light .motif-card {
+      background: #f8fafc;
+    }
+    .motif-card-title {
+      font-weight: 700;
+      color: var(--accent-blue);
+      margin-bottom: 4px;
+    }
+
+    /* Substitution Matrix */
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      text-align: center;
+    }
+    .matrix-table th, .matrix-table td {
+      padding: 4px 6px;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Causal flow */
+    .causal-flow-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .causal-flow-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #1a2234;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+    html.light .causal-flow-step {
+      background: #f8fafc;
+    }
+    .step-num {
+      background: var(--accent-blue);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.75rem;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-content { flex: 1; }
+    .step-stage { font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+
+    /* Slide-over Drawer */
+    .drawer-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.6);
+      display: none;
+      z-index: 1000;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: -600px;
+      width: 580px;
+      max-width: 90vw;
+      height: 100vh;
+      background: var(--bg-card);
+      border-left: 1px solid var(--border-color);
+      z-index: 1001;
+      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      box-shadow: -4px 0 20px rgba(0, 0, 0, 0.5);
+    }
+    .drawer.open { right: 0; }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      background: #090d16;
+      color: #f8fafc;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .json-key { color: #38bdf8; font-weight: 600; }
+    .json-string { color: #34d399; }
+    .json-number { color: #fbbf24; font-weight: 600; }
+    .json-boolean { color: #f43f5e; font-weight: 600; }
+    .json-null { color: #94a3b8; font-style: italic; }
+  </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+
+  <!-- Top Action Bar -->
+  <header class="top-bar">
+    <div class="top-bar-title">
+      <span>AlphaGenome Variant Visualization</span>
+    </div>
+    <div class="top-bar-actions">
+      <div id="caseSelectorContainer" style="display:flex; align-items:center; gap:8px;">
+        <label id="caseSelectorLabel" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Variant Case:</label>
+        <select id="caseSelector" class="select-dropdown"></select>
+      </div>
+      <input type="file" id="jsonFileInput" accept=".json" style="display:none;">
+      <button id="uploadJsonBtn" class="btn" title="Load custom variant JSON">Load JSON</button>
+      <button id="themeToggleBtn" class="btn" title="Toggle Theme">Light</button>
+      <button id="openDrawerBtn" class="btn btn-primary" title="Inspect Raw JSON">Raw JSON Inspector</button>
+    </div>
+  </header>
+
+  <!-- Identity Card -->
+  <section class="identity-card" id="identityCard">
+    <div>
+      <div class="variant-main-badge" id="cardVariantId">chr21:46126238:G>C</div>
+      <div style="font-size:0.95rem; font-weight:700;" id="cardGeneTitle">COL6A2 (Collagen Type VI Alpha 2 Chain)</div>
+      <div class="variant-meta-row">
+        <span class="badge badge-severe" id="cardConsequenceBadge">Canonical Splice Donor Mutation</span>
+        <span class="badge badge-primary" id="cardTranscriptBadge">ENST00000300305 (Strand +)</span>
+        <span class="badge badge-neutral" id="cardRsId">rs886042101_syn</span>
+      </div>
+      <div class="quick-findings-bar" id="cardQuickFindings"></div>
+    </div>
+
+    <div class="gauge-wrapper">
+      <canvas id="gaugeCanvas" class="gauge-canvas" width="160" height="95"></canvas>
+      <div class="gauge-val" id="gaugeValText">94%</div>
+      <div class="gauge-label" id="gaugeLabelText">High Regulatory Severity</div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:4px; font-size:0.82rem; border-left:1px solid var(--border-color); padding-left:16px;">
+      <div><span style="color:var(--text-muted);">Primary Target:</span> <b id="cardPrimaryBiosample">Skeletal Muscle</b></div>
+      <div><span style="color:var(--text-muted);">CURIE:</span> <code id="cardCurie" style="color:var(--accent-blue);">UBERON:0001134</code></div>
+      <div><span style="color:var(--text-muted);">Lineage:</span> <b id="cardLineage">Musculoskeletal</b></div>
+      <div><span style="color:var(--text-muted);">HGVS:</span> <span id="cardHgvs" style="font-size:0.75rem; font-family:monospace;">NC_000021.9:g.46126238G>C</span></div>
+    </div>
+  </section>
+
+  <!-- Row 1: 3D Chromatin Conformation & Tissue Sensitivity Radar -->
+  <div class="grid-2col">
+    
+    <!-- Panel 1: 3D Helix & Chromatin -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 1: 3D Chromatin & DNA Conformation</div>
+        <div class="panel-controls">
+          <button id="toggleRefAltBtn" class="btn" style="font-size:0.75rem;">State: <b id="stateLabel" style="color:var(--accent-coral);">ALT (Mutant)</b></button>
+          <button id="toggleSpinBtn" class="btn" style="font-size:0.75rem;">Auto-Spin: ON</button>
+          <button id="resetCamBtn" class="btn" style="font-size:0.75rem;">Reset</button>
+        </div>
+      </div>
+      <div class="canvas-container" style="height: 300px;">
+        <canvas id="canvas3D" width="600" height="300"></canvas>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+        <span>Interaction: Mouse drag to rotate (360°), scroll wheel to zoom</span>
+        <span id="canvas3dStatus" style="color:var(--accent-blue); font-weight:600;">TF Bound & Loop State Active</span>
+      </div>
+    </div>
+
+    <!-- Panel 2: Tissue Sensitivity Radar & Discovery Grid -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 2: Lineage Sensitivity & Discovery Hits</div>
+        <div class="panel-controls">
+          <select id="discoveryFilterSelect" class="select-dropdown" style="font-size:0.75rem; padding:4px 6px;">
+            <option value="all">All Hits</option>
+            <option value="high">High Impact (>0.995)</option>
+            <option value="splicing">Splicing Only</option>
+            <option value="chromatin">Chromatin Only</option>
+          </select>
+        </div>
+      </div>
+      
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; align-items:center;">
+        <div class="canvas-container" style="height: 220px;">
+          <canvas id="radarCanvas" width="300" height="220"></canvas>
+        </div>
+        <div class="hits-table-wrap">
+          <table class="hits-table">
+            <thead>
+              <tr>
+                <th>Biosample</th>
+                <th>Modality</th>
+                <th>Delta</th>
+                <th>Quantile</th>
+              </tr>
+            </thead>
+            <tbody id="discoveryHitsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="font-size:0.75rem; color:var(--text-muted); display:flex; justify-content:space-between;">
+        <span>Multi-lineage spider baseline (Blue) vs mutant impact (Red)</span>
+        <span>Screened across 11 functional modalities</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 2: Synchronized Epigenomic & Expression Tracks -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Panel 3: Synchronized Multi-Track Epigenomic & Expression Browser</div>
+      <div class="panel-controls">
+        <button id="toggleDeltaTracksBtn" class="btn" style="font-size:0.75rem;">View: <b>Overlay (Ref / Alt)</b></button>
+        <span style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:8px;">Zoom Window:</span>
+        <input type="range" id="trackZoomSlider" min="20" max="100" value="100" style="width:100px; cursor:pointer;">
+      </div>
+    </div>
+    <div class="canvas-container" style="height: 380px;">
+      <canvas id="tracksCanvas" width="1200" height="380"></canvas>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+      <span id="tracksCoordDisplay">Coordinates: Hover over track for position readout</span>
+      <span>Overlay: Ref Allele (Cyan) vs. Alt Allele (Orange) with Delta difference fill</span>
+    </div>
+  </div>
+
+  <!-- Row 3: Sashimi Splicing Studio & In-Silico Mutagenesis (ISM) -->
+  <div class="grid-2col">
+    
+    <!-- Panel 4: Interactive Sashimi Splicing Studio -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 4: Interactive Sashimi Splicing Studio</div>
+        <div class="panel-controls">
+          <span class="badge badge-severe" id="sashimiDeltaPsiBadge">Delta PSI: -0.960</span>
+        </div>
+      </div>
+      <div class="canvas-container" style="height: 240px;">
+        <canvas id="sashimiCanvas" width="600" height="240"></canvas>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+        <span>Canonical Junctions (Blue Arcs) | Aberrant / Skipping Junctions (Neon Coral Arcs)</span>
+        <span id="sashimiNmdStatus" style="font-weight:600; color:var(--accent-coral);">NMD Predicted: YES</span>
+      </div>
+    </div>
+
+    <!-- Panel 5: In-Silico Mutagenesis & TF Motif Disruption -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 5: In-Silico Mutagenesis & TF Motif Studio</div>
+      </div>
+      
+      <!-- SeqLogo Canvas -->
+      <div class="canvas-container" style="height: 100px;">
+        <canvas id="seqLogoCanvas" width="600" height="100"></canvas>
+      </div>
+
+      <!-- TF Motif Cards and Substitution Matrix -->
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+        <div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Affected TF Motifs:</div>
+          <div class="motif-cards-container" id="motifCardsContainer"></div>
+        </div>
+        <div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Substitution Matrix (Offset -2 to +2):</div>
+          <div style="overflow-x:auto;">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>Offset</th>
+                  <th>Ref</th>
+                  <th>A</th>
+                  <th>C</th>
+                  <th>G</th>
+                  <th>T</th>
+                </tr>
+              </thead>
+              <tbody id="matrixTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Row 4: Molecular Mechanism Causal Flow -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Panel 6: Molecular Mechanism Causal Cascade</div>
+    </div>
+    <div class="causal-flow-list" id="causalFlowList"></div>
+  </div>
+
+</div>
+
+<!-- Slide-Over Drawer for Raw JSON Data Inspector -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="jsonDrawer">
+  <div class="drawer-header">
+    <div style="font-size:1.05rem; font-weight:700;">Raw Analysis JSON Data Inspector</div>
+    <div style="display:flex; gap:8px;">
+      <button id="copyJsonBtn" class="btn">Copy JSON</button>
+      <button id="closeDrawerBtn" class="btn">Close</button>
+    </div>
+  </div>
+  <pre class="drawer-body" id="jsonTreeViewer"></pre>
+</div>
+
+<!-- Embedded Benchmark Dataset -->
+<script id="benchmarkDataStore" type="application/json">
+{
+  "syn_COL6A2_skip": {
+    "case_id": "syn_COL6A2_skip",
+    "variant_id": "chr21:46126238:G>C",
+    "rs_id": "rs886042101_syn",
+    "hgvs": "NC_000021.9:g.46126238G>C (NM_001849.4:c.570+1G>C)",
+    "chromosome": "chr21",
+    "position": 46126238,
+    "ref": "G",
+    "alt": "C",
+    "gene_symbol": "COL6A2",
+    "gene_id": "ENSG00000142173",
+    "transcript_id": "ENST00000300305",
+    "strand": "+",
+    "consequence": "Canonical Splice Donor Mutation",
+    "severity_score": 94,
+    "severity_label": "High Regulatory Severity",
+    "primary_biosample": "Skeletal Muscle",
+    "ontology_curie": "UBERON:0001134",
+    "cell_lineage": "Musculoskeletal",
+    "quick_findings": [
+      "Exon 3 Skipping Detected",
+      "Loss of Canonical 5' Donor Junction",
+      "-65% Skeletal Muscle Expression (NMD)",
+      "Splice Donor Consensus Ablated"
+    ],
+    "tracks": {
+      "coordinates": [
+        46125000,
+        46125050,
+        46125100,
+        46125150,
+        46125200,
+        46125250,
+        46125300,
+        46125350,
+        46125400,
+        46125450,
+        46125500,
+        46125550,
+        46125600,
+        46125650,
+        46125700,
+        46125750,
+        46125800,
+        46125850,
+        46125900,
+        46125950,
+        46126000,
+        46126050,
+        46126100,
+        46126150,
+        46126200,
+        46126250,
+        46126300,
+        46126350,
+        46126400,
+        46126450,
+        46126500,
+        46126550,
+        46126600,
+        46126650,
+        46126700,
+        46126750,
+        46126800,
+        46126850,
+        46126900,
+        46126950,
+        46127000,
+        46127050,
+        46127100,
+        46127150,
+        46127200,
+        46127250,
+        46127300,
+        46127350,
+        46127400,
+        46127450,
+        46127500,
+        46127550,
+        46127600,
+        46127650,
+        46127700,
+        46127750,
+        46127800,
+        46127850,
+        46127900,
+        46127950,
+        46128000,
+        46128050,
+        46128100,
+        46128150,
+        46128200,
+        46128250,
+        46128300,
+        46128350,
+        46128400,
+        46128450,
+        46128500,
+        46128550,
+        46128600,
+        46128650,
+        46128700,
+        46128750,
+        46128800,
+        46128850,
+        46128900,
+        46128950,
+        46129000,
+        46129050,
+        46129100,
+        46129150,
+        46129200,
+        46129250,
+        46129300,
+        46129350,
+        46129400,
+        46129450,
+        46129500,
+        46129550,
+        46129600,
+        46129650,
+        46129700,
+        46129750,
+        46129800,
+        46129850,
+        46129900,
+        46129950
+      ],
+      "gene_model": {
+        "gene": "COL6A2",
+        "strand": "+",
+        "exons": [
+          {
+            "name": "Exon 1",
+            "start": 46125100,
+            "end": 46125300
+          },
+          {
+            "name": "Exon 2",
+            "start": 46125700,
+            "end": 46125950
+          },
+          {
+            "name": "Exon 3",
+            "start": 46126120,
+            "end": 46126238,
+            "skipped": true
+          },
+          {
+            "name": "Exon 4",
+            "start": 46127800,
+            "end": 46128100
+          },
+          {
+            "name": "Exon 5",
+            "start": 46129200,
+            "end": 46129500
+          }
+        ]
+      },
+      "rna_seq": {
+        "ref": [
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          20.0,
+          20.0,
+          20.0,
+          92.0,
+          92.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          92.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0
+        ],
+        "alt": [
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          14.8,
+          14.8,
+          14.8,
+          13.4,
+          13.4,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          40.0,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8,
+          14.8
+        ],
+        "unit": "RPKM"
+      },
+      "dnase": {
+        "ref": [
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          83.0,
+          83.0,
+          83.0,
+          83.0,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75,
+          11.75
+        ],
+        "alt": [
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          80.0,
+          80.0,
+          80.0,
+          80.0,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6,
+          11.6
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k27ac": {
+        "ref": [
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          75.0,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8,
+          19.8
+        ],
+        "alt": [
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          73.0,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64,
+          19.64
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k4me3": {
+        "ref": [
+          6.6,
+          6.6,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6
+        ],
+        "alt": [
+          6.6,
+          6.6,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6,
+          6.6
+        ],
+        "unit": "Normalized Read Density"
+      }
+    },
+    "splicing": {
+      "gene": "COL6A2",
+      "delta_psi": -0.96,
+      "psi_ref": 0.98,
+      "psi_alt": 0.02,
+      "canonical_junctions": [
+        {
+          "name": "Exon 2 -> Exon 3",
+          "donor": 46125950,
+          "acceptor": 46126120,
+          "k_ref": 140.2,
+          "k_alt": 3.5,
+          "delta": -136.7,
+          "status": "Loss"
+        },
+        {
+          "name": "Exon 3 -> Exon 4",
+          "donor": 46126238,
+          "acceptor": 46127800,
+          "k_ref": 142.5,
+          "k_alt": 2.1,
+          "delta": -140.4,
+          "status": "Loss"
+        }
+      ],
+      "aberrant_junctions": [
+        {
+          "name": "Exon 2 -> Exon 4 (Skipping)",
+          "donor": 46125950,
+          "acceptor": 46127800,
+          "k_ref": 1.2,
+          "k_alt": 138.9,
+          "delta": 137.7,
+          "status": "Gain",
+          "type": "Exon Skipping"
+        }
+      ],
+      "splice_site_shifts": [
+        {
+          "site": "Exon 3 5' Donor (+1)",
+          "pos": 46126238,
+          "ref_score": 9.8,
+          "alt_score": 0.4,
+          "delta": -9.4,
+          "type": "Donor Loss"
+        },
+        {
+          "site": "Exon 3 3' Acceptor",
+          "pos": 46126120,
+          "ref_score": 8.9,
+          "alt_score": 8.8,
+          "delta": -0.1,
+          "type": "Acceptor Unchanged"
+        },
+        {
+          "site": "Intronic Cryptic Donor",
+          "pos": 46126450,
+          "ref_score": 1.2,
+          "alt_score": 1.3,
+          "delta": 0.1,
+          "type": "Cryptic Negligible"
+        }
+      ]
+    },
+    "ism": {
+      "window_start": 46126218,
+      "window_end": 46126258,
+      "ref_sequence": "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG",
+      "position_in_window": 18,
+      "ref_base": "G",
+      "alt_base": "C",
+      "importance_scores": [
+        0.08,
+        0.09,
+        0.11,
+        0.14,
+        0.12,
+        0.15,
+        0.18,
+        0.22,
+        0.25,
+        0.31,
+        0.45,
+        0.58,
+        0.72,
+        0.88,
+        0.94,
+        0.96,
+        0.98,
+        0.99,
+        1.0,
+        0.98,
+        0.95,
+        0.92,
+        0.85,
+        0.65,
+        0.45,
+        0.32,
+        0.22,
+        0.18,
+        0.15,
+        0.12,
+        0.1,
+        0.08,
+        0.07,
+        0.06,
+        0.05,
+        0.05,
+        0.04,
+        0.04,
+        0.03,
+        0.03
+      ],
+      "substitution_scores": {
+        "A": -0.85,
+        "C": -0.98,
+        "G": 0.0,
+        "T": -0.91
+      },
+      "matrix_4x4": [
+        {
+          "pos": -2,
+          "ref": "A",
+          "scores": {
+            "A": 0.0,
+            "C": -0.4,
+            "G": -0.2,
+            "T": -0.5
+          }
+        },
+        {
+          "pos": -1,
+          "ref": "G",
+          "scores": {
+            "A": -0.6,
+            "C": -0.8,
+            "G": 0.0,
+            "T": -0.7
+          }
+        },
+        {
+          "pos": 0,
+          "ref": "G",
+          "scores": {
+            "A": -0.85,
+            "C": -0.98,
+            "G": 0.0,
+            "T": -0.91
+          }
+        },
+        {
+          "pos": 1,
+          "ref": "T",
+          "scores": {
+            "A": -0.95,
+            "C": -0.92,
+            "G": -0.9,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": 2,
+          "ref": "A",
+          "scores": {
+            "A": 0.0,
+            "C": -0.75,
+            "G": -0.55,
+            "T": -0.8
+          }
+        }
+      ],
+      "motifs_disrupted": [
+        {
+          "name": "5' Splice Donor Consensus (MAG|GTRAGT)",
+          "jaspar_id": "SD_U1_01",
+          "ref_score": 12.8,
+          "alt_score": 1.1,
+          "delta": -11.7,
+          "strand": "+"
+        }
+      ],
+      "motifs_created": []
+    },
+    "tissue_sensitivity": [
+      {
+        "lineage": "Musculoskeletal",
+        "tissue": "Skeletal Muscle",
+        "ref_level": 96.0,
+        "alt_level": 33.6,
+        "sensitivity_delta": -0.65,
+        "quantile": 0.998
+      },
+      {
+        "lineage": "Cardiovascular",
+        "tissue": "Heart Left Ventricle",
+        "ref_level": 82.0,
+        "alt_level": 32.8,
+        "sensitivity_delta": -0.6,
+        "quantile": 0.992
+      },
+      {
+        "lineage": "Epithelial",
+        "tissue": "Skin Fibroblast",
+        "ref_level": 89.0,
+        "alt_level": 39.1,
+        "sensitivity_delta": -0.56,
+        "quantile": 0.989
+      },
+      {
+        "lineage": "Hepatic",
+        "tissue": "Liver",
+        "ref_level": 24.0,
+        "alt_level": 21.6,
+        "sensitivity_delta": -0.1,
+        "quantile": 0.42
+      },
+      {
+        "lineage": "Neural",
+        "tissue": "Brain Cortex",
+        "ref_level": 18.0,
+        "alt_level": 17.1,
+        "sensitivity_delta": -0.05,
+        "quantile": 0.28
+      },
+      {
+        "lineage": "Hematopoietic",
+        "tissue": "Whole Blood",
+        "ref_level": 15.0,
+        "alt_level": 14.5,
+        "sensitivity_delta": -0.03,
+        "quantile": 0.15
+      }
+    ],
+    "discovery_hits": [
+      {
+        "biosample": "Skeletal Muscle",
+        "curie": "UBERON:0001134",
+        "modality": "Splice Junction",
+        "raw_score": -140.4,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Skeletal Muscle",
+        "curie": "UBERON:0001134",
+        "modality": "RNA-seq",
+        "raw_score": -1.85,
+        "quantile": 0.998,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Heart Left Ventricle",
+        "curie": "UBERON:0002084",
+        "modality": "Splice Junction",
+        "raw_score": -118.2,
+        "quantile": 0.994,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Skin Fibroblast",
+        "curie": "CL:0002620",
+        "modality": "Splice Junction",
+        "raw_score": -125.0,
+        "quantile": 0.995,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Liver",
+        "curie": "UBERON:0002107",
+        "modality": "RNA-seq",
+        "raw_score": -0.12,
+        "quantile": 0.42,
+        "flag": "Neutral"
+      },
+      {
+        "biosample": "Whole Blood",
+        "curie": "UBERON:0000178",
+        "modality": "DNase-seq",
+        "raw_score": -0.02,
+        "quantile": 0.15,
+        "flag": "Neutral"
+      }
+    ],
+    "causal_flow": [
+      {
+        "step": 1,
+        "stage": "Variant Locus",
+        "description": "chr21:46126238 G>C at COL6A2 Exon 3 canonical 5' splice donor (+1 position)."
+      },
+      {
+        "step": 2,
+        "stage": "Motif Ablation",
+        "description": "Destruction of U1 snRNA binding consensus sequence (MAG|GTRAGT to MAG|CTRA...)."
+      },
+      {
+        "step": 3,
+        "stage": "Spliceosome Evasion",
+        "description": "Spliceosome fails to recognize Exon 3 5' boundary; bypasses to Exon 4 acceptor."
+      },
+      {
+        "step": 4,
+        "stage": "Transcript Modification",
+        "description": "100% Exon 3 skipping produces an out-of-frame transcript with premature termination codon."
+      },
+      {
+        "step": 5,
+        "stage": "Phenotypic Outcome",
+        "description": "Nonsense-mediated mRNA decay eliminates 65% of COL6A2 collagen chain synthesis in muscle."
+      }
+    ]
+  },
+  "syn_TP53_promoter": {
+    "case_id": "syn_TP53_promoter",
+    "variant_id": "chr17:7675148:G>A",
+    "rs_id": "rs995810234_syn",
+    "hgvs": "NC_000017.11:g.7675148G>A (NM_000546.6:c.-85G>A)",
+    "chromosome": "chr17",
+    "position": 7675148,
+    "ref": "G",
+    "alt": "A",
+    "gene_symbol": "TP53",
+    "gene_id": "ENSG00000141510",
+    "transcript_id": "ENST00000269305",
+    "strand": "-",
+    "consequence": "Core Promoter Disruption",
+    "severity_score": 91,
+    "severity_label": "High Regulatory Severity",
+    "primary_biosample": "Liver / Hepatocyte",
+    "ontology_curie": "UBERON:0002107",
+    "cell_lineage": "Hepatic",
+    "quick_findings": [
+      "-88% DNase Open Chromatin Collapse",
+      "CTCF / SP1 Zinc-Finger Motif Ablated",
+      "-85% Hepatic RNA Expression Loss",
+      "H3K4me3 Promoter Depletion"
+    ],
+    "tracks": {
+      "coordinates": [
+        7674000,
+        7674040,
+        7674080,
+        7674120,
+        7674160,
+        7674200,
+        7674240,
+        7674280,
+        7674320,
+        7674360,
+        7674400,
+        7674440,
+        7674480,
+        7674520,
+        7674560,
+        7674600,
+        7674640,
+        7674680,
+        7674720,
+        7674760,
+        7674800,
+        7674840,
+        7674880,
+        7674920,
+        7674960,
+        7675000,
+        7675040,
+        7675080,
+        7675120,
+        7675160,
+        7675200,
+        7675240,
+        7675280,
+        7675320,
+        7675360,
+        7675400,
+        7675440,
+        7675480,
+        7675520,
+        7675560,
+        7675600,
+        7675640,
+        7675680,
+        7675720,
+        7675760,
+        7675800,
+        7675840,
+        7675880,
+        7675920,
+        7675960,
+        7676000,
+        7676040,
+        7676080,
+        7676120,
+        7676160,
+        7676200,
+        7676240,
+        7676280,
+        7676320,
+        7676360,
+        7676400,
+        7676440,
+        7676480,
+        7676520,
+        7676560,
+        7676600,
+        7676640,
+        7676680,
+        7676720,
+        7676760,
+        7676800,
+        7676840,
+        7676880,
+        7676920,
+        7676960,
+        7677000,
+        7677040,
+        7677080,
+        7677120,
+        7677160,
+        7677200,
+        7677240,
+        7677280,
+        7677320,
+        7677360,
+        7677400,
+        7677440,
+        7677480,
+        7677520,
+        7677560,
+        7677600,
+        7677640,
+        7677680,
+        7677720,
+        7677760,
+        7677800,
+        7677840,
+        7677880,
+        7677920,
+        7677960
+      ],
+      "gene_model": {
+        "gene": "TP53",
+        "strand": "-",
+        "exons": [
+          {
+            "name": "Exon 1",
+            "start": 7675000,
+            "end": 7675200,
+            "is_promoter": true
+          },
+          {
+            "name": "Exon 2",
+            "start": 7674500,
+            "end": 7674650
+          },
+          {
+            "name": "Exon 3",
+            "start": 7674100,
+            "end": 7674250
+          }
+        ]
+      },
+      "rna_seq": {
+        "ref": [
+          14.75,
+          14.75,
+          14.75,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          105.0,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75,
+          14.75
+        ],
+        "alt": [
+          10.7,
+          10.7,
+          10.7,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          24.0,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7,
+          10.7
+        ],
+        "unit": "RPKM"
+      },
+      "dnase": {
+        "ref": [
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          125.0,
+          125.0,
+          125.0,
+          125.0,
+          125.0,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8,
+          9.8
+        ],
+        "alt": [
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          19.4,
+          19.4,
+          19.4,
+          19.4,
+          19.4,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005,
+          5.5760000000000005
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k27ac": {
+        "ref": [
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          95.0,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1,
+          15.1
+        ],
+        "alt": [
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          35.5,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53,
+          11.53
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k4me3": {
+        "ref": [
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          118.0,
+          118.0,
+          118.0,
+          118.0,
+          118.0,
+          118.0,
+          118.0,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5,
+          13.5
+        ],
+        "alt": [
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          26.0,
+          26.0,
+          26.0,
+          26.0,
+          26.0,
+          26.0,
+          26.0,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9,
+          8.9
+        ],
+        "unit": "Normalized Read Density"
+      }
+    },
+    "splicing": {
+      "gene": "TP53",
+      "delta_psi": 0.0,
+      "psi_ref": 0.99,
+      "psi_alt": 0.99,
+      "canonical_junctions": [
+        {
+          "name": "Exon 1 -> Exon 2",
+          "donor": 7675000,
+          "acceptor": 7674650,
+          "k_ref": 98.4,
+          "k_alt": 14.8,
+          "delta": -83.6,
+          "status": "Expression Down"
+        },
+        {
+          "name": "Exon 2 -> Exon 3",
+          "donor": 7674500,
+          "acceptor": 7674250,
+          "k_ref": 96.1,
+          "k_alt": 14.4,
+          "delta": -81.7,
+          "status": "Expression Down"
+        }
+      ],
+      "aberrant_junctions": [],
+      "splice_site_shifts": []
+    },
+    "ism": {
+      "window_start": 7675128,
+      "window_end": 7675168,
+      "ref_sequence": "GCCCCGGCCCTCCCTCGGGGCCTGGGGAGGGGAGCGCCCG",
+      "position_in_window": 20,
+      "ref_base": "G",
+      "alt_base": "A",
+      "importance_scores": [
+        0.12,
+        0.15,
+        0.2,
+        0.28,
+        0.35,
+        0.52,
+        0.68,
+        0.85,
+        0.92,
+        0.97,
+        0.99,
+        1.0,
+        0.98,
+        0.95,
+        0.88,
+        0.72,
+        0.55,
+        0.4,
+        0.3,
+        0.25,
+        0.99,
+        0.85,
+        0.7,
+        0.52,
+        0.38,
+        0.25,
+        0.18,
+        0.14,
+        0.11,
+        0.09,
+        0.08,
+        0.07,
+        0.06,
+        0.05,
+        0.05,
+        0.04,
+        0.04,
+        0.03,
+        0.03,
+        0.02
+      ],
+      "substitution_scores": {
+        "A": -0.92,
+        "C": -0.68,
+        "G": 0.0,
+        "T": -0.84
+      },
+      "matrix_4x4": [
+        {
+          "pos": -2,
+          "ref": "T",
+          "scores": {
+            "A": -0.3,
+            "C": -0.1,
+            "G": -0.4,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": -1,
+          "ref": "C",
+          "scores": {
+            "A": -0.5,
+            "C": 0.0,
+            "G": -0.7,
+            "T": -0.4
+          }
+        },
+        {
+          "pos": 0,
+          "ref": "G",
+          "scores": {
+            "A": -0.92,
+            "C": -0.68,
+            "G": 0.0,
+            "T": -0.84
+          }
+        },
+        {
+          "pos": 1,
+          "ref": "G",
+          "scores": {
+            "A": -0.8,
+            "C": -0.7,
+            "G": 0.0,
+            "T": -0.75
+          }
+        },
+        {
+          "pos": 2,
+          "ref": "G",
+          "scores": {
+            "A": -0.65,
+            "C": -0.5,
+            "G": 0.0,
+            "T": -0.6
+          }
+        }
+      ],
+      "motifs_disrupted": [
+        {
+          "name": "CTCF / SP1 Core Binding Factor",
+          "jaspar_id": "MA0139.1",
+          "ref_score": 14.2,
+          "alt_score": 2.1,
+          "delta": -12.1,
+          "strand": "+"
+        },
+        {
+          "name": "SP1 Promoter Consensus",
+          "jaspar_id": "MA0079.3",
+          "ref_score": 11.5,
+          "alt_score": 3.0,
+          "delta": -8.5,
+          "strand": "+"
+        }
+      ],
+      "motifs_created": []
+    },
+    "tissue_sensitivity": [
+      {
+        "lineage": "Hepatic",
+        "tissue": "Liver / Hepatocyte",
+        "ref_level": 94.0,
+        "alt_level": 14.1,
+        "sensitivity_delta": -0.85,
+        "quantile": 0.999
+      },
+      {
+        "lineage": "Epithelial",
+        "tissue": "Colon Mucosa",
+        "ref_level": 90.0,
+        "alt_level": 15.3,
+        "sensitivity_delta": -0.83,
+        "quantile": 0.997
+      },
+      {
+        "lineage": "Hematopoietic",
+        "tissue": "Bone Marrow CD34+",
+        "ref_level": 88.0,
+        "alt_level": 17.6,
+        "sensitivity_delta": -0.8,
+        "quantile": 0.996
+      },
+      {
+        "lineage": "Musculoskeletal",
+        "tissue": "Skeletal Muscle",
+        "ref_level": 55.0,
+        "alt_level": 13.8,
+        "sensitivity_delta": -0.75,
+        "quantile": 0.985
+      },
+      {
+        "lineage": "Cardiovascular",
+        "tissue": "Endothelium",
+        "ref_level": 70.0,
+        "alt_level": 17.5,
+        "sensitivity_delta": -0.75,
+        "quantile": 0.988
+      },
+      {
+        "lineage": "Neural",
+        "tissue": "Astrocytes",
+        "ref_level": 60.0,
+        "alt_level": 18.0,
+        "sensitivity_delta": -0.7,
+        "quantile": 0.978
+      }
+    ],
+    "discovery_hits": [
+      {
+        "biosample": "Liver",
+        "curie": "UBERON:0002107",
+        "modality": "DNase-seq",
+        "raw_score": -105.6,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Liver",
+        "curie": "UBERON:0002107",
+        "modality": "RNA-seq",
+        "raw_score": -2.85,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Liver",
+        "curie": "UBERON:0002107",
+        "modality": "H3K4me3",
+        "raw_score": -92.0,
+        "quantile": 0.998,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Colon Mucosa",
+        "curie": "UBERON:0000317",
+        "modality": "DNase-seq",
+        "raw_score": -98.4,
+        "quantile": 0.997,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Bone Marrow CD34+",
+        "curie": "CL:0000037",
+        "modality": "RNA-seq",
+        "raw_score": -2.6,
+        "quantile": 0.996,
+        "flag": "High Impact"
+      }
+    ],
+    "causal_flow": [
+      {
+        "step": 1,
+        "stage": "Variant Locus",
+        "description": "chr17:7675148 G>A located -85bp upstream of TP53 transcription start site."
+      },
+      {
+        "step": 2,
+        "stage": "Motif Ablation",
+        "description": "Destruction of essential GC-box CTCF/SP1 transcription factor binding consensus."
+      },
+      {
+        "step": 3,
+        "stage": "Chromatin Closure",
+        "description": "Inability of pioneer factors to bind leads to 88% collapse of local DNase accessibility."
+      },
+      {
+        "step": 4,
+        "stage": "Epigenetic Repression",
+        "description": "Loss of active promoter mark H3K4me3 and failure of RNA Pol II recruitment."
+      },
+      {
+        "step": 5,
+        "stage": "Phenotypic Outcome",
+        "description": "Severe 85% drop in TP53 mRNA across hepatic and epithelial tissue systems."
+      }
+    ]
+  },
+  "syn_HBA2_enhancer": {
+    "case_id": "syn_HBA2_enhancer",
+    "variant_id": "chr16:223500:T>G",
+    "rs_id": "rs774129033_syn",
+    "hgvs": "NC_000016.10:g.223500T>G",
+    "chromosome": "chr16",
+    "position": 223500,
+    "ref": "T",
+    "alt": "G",
+    "gene_symbol": "HBA2",
+    "gene_id": "ENSG00000188536",
+    "transcript_id": "ENST00000320868",
+    "strand": "+",
+    "consequence": "De Novo Enhancer Creation",
+    "severity_score": 86,
+    "severity_label": "High Regulatory Gain",
+    "primary_biosample": "Erythroblasts / K562",
+    "ontology_curie": "CL:0000765",
+    "cell_lineage": "Hematopoietic",
+    "quick_findings": [
+      "De Novo GATA1/TAL1 Motif Creation",
+      "+140% Globin Expression Gain",
+      "Prominent H3K27ac Enhancer Activation",
+      "Erythroid-Specific Regulatory Efficacy"
+    ],
+    "tracks": {
+      "coordinates": [
+        223000,
+        223040,
+        223080,
+        223120,
+        223160,
+        223200,
+        223240,
+        223280,
+        223320,
+        223360,
+        223400,
+        223440,
+        223480,
+        223520,
+        223560,
+        223600,
+        223640,
+        223680,
+        223720,
+        223760,
+        223800,
+        223840,
+        223880,
+        223920,
+        223960,
+        224000,
+        224040,
+        224080,
+        224120,
+        224160,
+        224200,
+        224240,
+        224280,
+        224320,
+        224360,
+        224400,
+        224440,
+        224480,
+        224520,
+        224560,
+        224600,
+        224640,
+        224680,
+        224720,
+        224760,
+        224800,
+        224840,
+        224880,
+        224920,
+        224960,
+        225000,
+        225040,
+        225080,
+        225120,
+        225160,
+        225200,
+        225240,
+        225280,
+        225320,
+        225360,
+        225400,
+        225440,
+        225480,
+        225520,
+        225560,
+        225600,
+        225640,
+        225680,
+        225720,
+        225760,
+        225800,
+        225840,
+        225880,
+        225920,
+        225960,
+        226000,
+        226040,
+        226080,
+        226120,
+        226160,
+        226200,
+        226240,
+        226280,
+        226320,
+        226360,
+        226400,
+        226440,
+        226480,
+        226520,
+        226560,
+        226600,
+        226640,
+        226680,
+        226720,
+        226760,
+        226800,
+        226840,
+        226880,
+        226920,
+        226960
+      ],
+      "gene_model": {
+        "gene": "HBA2",
+        "strand": "+",
+        "exons": [
+          {
+            "name": "Enhancer Element",
+            "start": 223400,
+            "end": 223600,
+            "is_enhancer": true
+          },
+          {
+            "name": "HBA2 Promoter",
+            "start": 226800,
+            "end": 227000
+          }
+        ]
+      },
+      "rna_seq": {
+        "ref": [
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          5.8,
+          45.0,
+          45.0,
+          45.0,
+          45.0,
+          45.0
+        ],
+        "alt": [
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          6.92,
+          101.0,
+          101.0,
+          101.0,
+          101.0,
+          101.0
+        ],
+        "unit": "RPKM"
+      },
+      "dnase": {
+        "ref": [
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          10.0,
+          10.0,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12,
+          4.12
+        ],
+        "alt": [
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          99.0,
+          99.0,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9,
+          5.9
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k27ac": {
+        "ref": [
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24,
+          6.24
+        ],
+        "alt": [
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          121.0,
+          121.0,
+          121.0,
+          121.0,
+          121.0,
+          121.0,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45,
+          9.45
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k4me3": {
+        "ref": [
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          8.0,
+          8.0,
+          8.0,
+          8.0,
+          8.0,
+          8.0,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1,
+          3.1
+        ],
+        "alt": [
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          9.0,
+          9.0,
+          9.0,
+          9.0,
+          9.0,
+          9.0,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12,
+          3.12
+        ],
+        "unit": "Normalized Read Density"
+      }
+    },
+    "splicing": {
+      "gene": "HBA2",
+      "delta_psi": 0.0,
+      "psi_ref": 0.99,
+      "psi_alt": 0.99,
+      "canonical_junctions": [
+        {
+          "name": "Exon 1 -> Exon 2",
+          "donor": 226900,
+          "acceptor": 227200,
+          "k_ref": 40.0,
+          "k_alt": 96.0,
+          "delta": 56.0,
+          "status": "Expression Up"
+        }
+      ],
+      "aberrant_junctions": [],
+      "splice_site_shifts": []
+    },
+    "ism": {
+      "window_start": 223480,
+      "window_end": 223520,
+      "ref_sequence": "CAGCCTGAATCCAGAGATATCTGGGCTGAGCCTGGACCCT",
+      "position_in_window": 20,
+      "ref_base": "T",
+      "alt_base": "G",
+      "importance_scores": [
+        0.05,
+        0.06,
+        0.08,
+        0.1,
+        0.14,
+        0.2,
+        0.32,
+        0.55,
+        0.78,
+        0.92,
+        0.98,
+        1.0,
+        0.99,
+        0.94,
+        0.82,
+        0.6,
+        0.42,
+        0.28,
+        0.18,
+        0.12,
+        0.99,
+        0.88,
+        0.72,
+        0.54,
+        0.38,
+        0.24,
+        0.16,
+        0.11,
+        0.08,
+        0.06,
+        0.05,
+        0.04,
+        0.04,
+        0.03,
+        0.03,
+        0.02,
+        0.02,
+        0.01,
+        0.01,
+        0.01
+      ],
+      "substitution_scores": {
+        "A": 0.15,
+        "C": -0.05,
+        "G": 0.94,
+        "T": 0.0
+      },
+      "matrix_4x4": [
+        {
+          "pos": -2,
+          "ref": "A",
+          "scores": {
+            "A": 0.0,
+            "C": -0.2,
+            "G": 0.1,
+            "T": -0.3
+          }
+        },
+        {
+          "pos": -1,
+          "ref": "T",
+          "scores": {
+            "A": -0.1,
+            "C": -0.3,
+            "G": 0.2,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": 0,
+          "ref": "T",
+          "scores": {
+            "A": 0.15,
+            "C": -0.05,
+            "G": 0.94,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": 1,
+          "ref": "C",
+          "scores": {
+            "A": -0.4,
+            "C": 0.0,
+            "G": -0.2,
+            "T": -0.5
+          }
+        },
+        {
+          "pos": 2,
+          "ref": "T",
+          "scores": {
+            "A": -0.3,
+            "C": -0.1,
+            "G": -0.4,
+            "T": 0.0
+          }
+        }
+      ],
+      "motifs_disrupted": [],
+      "motifs_created": [
+        {
+          "name": "GATA1 / TAL1 Erythroid Master Regulator",
+          "jaspar_id": "MA0035.4",
+          "ref_score": 2.2,
+          "alt_score": 14.8,
+          "delta": 12.6,
+          "strand": "+"
+        },
+        {
+          "name": "GATA-binding Factor Consensus (WGATAR)",
+          "jaspar_id": "MA0140.2",
+          "ref_score": 3.1,
+          "alt_score": 13.9,
+          "delta": 10.8,
+          "strand": "+"
+        }
+      ]
+    },
+    "tissue_sensitivity": [
+      {
+        "lineage": "Hematopoietic",
+        "tissue": "Erythroblasts / K562",
+        "ref_level": 40.0,
+        "alt_level": 96.0,
+        "sensitivity_delta": 1.4,
+        "quantile": 0.998
+      },
+      {
+        "lineage": "Hepatic",
+        "tissue": "Fetal Liver",
+        "ref_level": 32.0,
+        "alt_level": 64.0,
+        "sensitivity_delta": 1.0,
+        "quantile": 0.991
+      },
+      {
+        "lineage": "Cardiovascular",
+        "tissue": "Bone Marrow Endothelium",
+        "ref_level": 12.0,
+        "alt_level": 15.6,
+        "sensitivity_delta": 0.3,
+        "quantile": 0.62
+      },
+      {
+        "lineage": "Musculoskeletal",
+        "tissue": "Myoblasts",
+        "ref_level": 5.0,
+        "alt_level": 5.2,
+        "sensitivity_delta": 0.04,
+        "quantile": 0.18
+      },
+      {
+        "lineage": "Neural",
+        "tissue": "Neurons",
+        "ref_level": 2.0,
+        "alt_level": 2.0,
+        "sensitivity_delta": 0.0,
+        "quantile": 0.05
+      },
+      {
+        "lineage": "Epithelial",
+        "tissue": "Epidermal Keratinocytes",
+        "ref_level": 3.0,
+        "alt_level": 3.1,
+        "sensitivity_delta": 0.03,
+        "quantile": 0.12
+      }
+    ],
+    "discovery_hits": [
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "H3K27ac",
+        "raw_score": 107.0,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "DNase-seq",
+        "raw_score": 89.0,
+        "quantile": 0.998,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "RNA-seq",
+        "raw_score": 1.26,
+        "quantile": 0.997,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Fetal Liver",
+        "curie": "UBERON:0000475",
+        "modality": "H3K27ac",
+        "raw_score": 56.0,
+        "quantile": 0.991,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Neurons",
+        "curie": "CL:0000540",
+        "modality": "RNA-seq",
+        "raw_score": 0.0,
+        "quantile": 0.05,
+        "flag": "Neutral"
+      }
+    ],
+    "causal_flow": [
+      {
+        "step": 1,
+        "stage": "Variant Locus",
+        "description": "chr16:223500 T>G located in intergenic regulatory region +24kb from HBA2 promoter."
+      },
+      {
+        "step": 2,
+        "stage": "De Novo Motif",
+        "description": "Generates a high-affinity WGATAR consensus binding motif for GATA1/TAL1."
+      },
+      {
+        "step": 3,
+        "stage": "Chromatin Opening",
+        "description": "Pioneer GATA1 binding creates accessible DNase peak and recruits p300/CBP histone acetyltransferase."
+      },
+      {
+        "step": 4,
+        "stage": "Enhancer Activation",
+        "description": "Accumulation of active H3K27ac mark and looping interaction with HBA2 globin promoter."
+      },
+      {
+        "step": 5,
+        "stage": "Phenotypic Outcome",
+        "description": "Erythroid-specific +140% boost in alpha-globin transcription."
+      }
+    ]
+  },
+  "syn_ACTB_control": {
+    "case_id": "syn_ACTB_control",
+    "variant_id": "chr7:5529776:C>T",
+    "rs_id": "rs112849204_syn",
+    "hgvs": "NC_000007.14:g.5529776C>T (NM_001101.5:c.360C>T, p.Gly120=)",
+    "chromosome": "chr7",
+    "position": 5529776,
+    "ref": "C",
+    "alt": "T",
+    "gene_symbol": "ACTB",
+    "gene_id": "ENSG00000075624",
+    "transcript_id": "ENST00000331789",
+    "strand": "+",
+    "consequence": "Synonymous Exonic Variant (Benign Control)",
+    "severity_score": 4,
+    "severity_label": "Benign / Neutral Regulatory Impact",
+    "primary_biosample": "Ubiquitous / HepG2",
+    "ontology_curie": "EFO:0001187",
+    "cell_lineage": "Hepatic",
+    "quick_findings": [
+      "Synonymous Coding Base (No Protein Change)",
+      "Zero Splicing Disruption (Delta Psi = 0.00)",
+      "Stable DNase and Histone Epigenomics",
+      "High-Confidence Neutral Regulatory Baseline"
+    ],
+    "tracks": {
+      "coordinates": [
+        5529000,
+        5529040,
+        5529080,
+        5529120,
+        5529160,
+        5529200,
+        5529240,
+        5529280,
+        5529320,
+        5529360,
+        5529400,
+        5529440,
+        5529480,
+        5529520,
+        5529560,
+        5529600,
+        5529640,
+        5529680,
+        5529720,
+        5529760,
+        5529800,
+        5529840,
+        5529880,
+        5529920,
+        5529960,
+        5530000,
+        5530040,
+        5530080,
+        5530120,
+        5530160,
+        5530200,
+        5530240,
+        5530280,
+        5530320,
+        5530360,
+        5530400,
+        5530440,
+        5530480,
+        5530520,
+        5530560,
+        5530600,
+        5530640,
+        5530680,
+        5530720,
+        5530760,
+        5530800,
+        5530840,
+        5530880,
+        5530920,
+        5530960,
+        5531000,
+        5531040,
+        5531080,
+        5531120,
+        5531160,
+        5531200,
+        5531240,
+        5531280,
+        5531320,
+        5531360,
+        5531400,
+        5531440,
+        5531480,
+        5531520,
+        5531560,
+        5531600,
+        5531640,
+        5531680,
+        5531720,
+        5531760,
+        5531800,
+        5531840,
+        5531880,
+        5531920,
+        5531960,
+        5532000,
+        5532040,
+        5532080,
+        5532120,
+        5532160,
+        5532200,
+        5532240,
+        5532280,
+        5532320,
+        5532360,
+        5532400,
+        5532440,
+        5532480,
+        5532520,
+        5532560,
+        5532600,
+        5532640,
+        5532680,
+        5532720,
+        5532760,
+        5532800,
+        5532840,
+        5532880,
+        5532920,
+        5532960
+      ],
+      "gene_model": {
+        "gene": "ACTB",
+        "strand": "+",
+        "exons": [
+          {
+            "name": "Exon 3",
+            "start": 5529200,
+            "end": 5529400
+          },
+          {
+            "name": "Exon 4",
+            "start": 5529700,
+            "end": 5529900
+          },
+          {
+            "name": "Exon 5",
+            "start": 5530400,
+            "end": 5530600
+          }
+        ]
+      },
+      "rna_seq": {
+        "ref": [
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          170.0,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5
+        ],
+        "alt": [
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          169.5,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475,
+          27.475
+        ],
+        "unit": "RPKM"
+      },
+      "dnase": {
+        "ref": [
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0
+        ],
+        "alt": [
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          89.8,
+          89.8,
+          89.8,
+          89.8,
+          89.8,
+          89.8,
+          89.8,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99,
+          13.99
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k27ac": {
+        "ref": [
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          85.0,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5,
+          18.5
+        ],
+        "alt": [
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          85.2,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51,
+          18.51
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k4me3": {
+        "ref": [
+          13.0,
+          13.0,
+          13.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0
+        ],
+        "alt": [
+          13.0,
+          13.0,
+          13.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          32.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0,
+          13.0
+        ],
+        "unit": "Normalized Read Density"
+      }
+    },
+    "splicing": {
+      "gene": "ACTB",
+      "delta_psi": 0.0,
+      "psi_ref": 0.99,
+      "psi_alt": 0.99,
+      "canonical_junctions": [
+        {
+          "name": "Exon 3 -> Exon 4",
+          "donor": 5529400,
+          "acceptor": 5529700,
+          "k_ref": 160.0,
+          "k_alt": 159.5,
+          "delta": -0.5,
+          "status": "Neutral"
+        },
+        {
+          "name": "Exon 4 -> Exon 5",
+          "donor": 5529900,
+          "acceptor": 5530400,
+          "k_ref": 158.0,
+          "k_alt": 158.2,
+          "delta": 0.2,
+          "status": "Neutral"
+        }
+      ],
+      "aberrant_junctions": [],
+      "splice_site_shifts": []
+    },
+    "ism": {
+      "window_start": 5529756,
+      "window_end": 5529796,
+      "ref_sequence": "GCTCCGGCATGTGCAAGGCCGGCTTCGCGGGCGACGATGC",
+      "position_in_window": 20,
+      "ref_base": "C",
+      "alt_base": "T",
+      "importance_scores": [
+        0.02,
+        0.03,
+        0.03,
+        0.04,
+        0.03,
+        0.05,
+        0.04,
+        0.06,
+        0.05,
+        0.07,
+        0.06,
+        0.08,
+        0.07,
+        0.09,
+        0.08,
+        0.09,
+        0.1,
+        0.08,
+        0.09,
+        0.07,
+        0.08,
+        0.07,
+        0.06,
+        0.05,
+        0.06,
+        0.05,
+        0.04,
+        0.04,
+        0.03,
+        0.03,
+        0.02,
+        0.02,
+        0.02,
+        0.02,
+        0.01,
+        0.01,
+        0.01,
+        0.01,
+        0.01,
+        0.01
+      ],
+      "substitution_scores": {
+        "A": -0.04,
+        "C": 0.0,
+        "G": -0.02,
+        "T": -0.01
+      },
+      "matrix_4x4": [
+        {
+          "pos": -2,
+          "ref": "C",
+          "scores": {
+            "A": -0.02,
+            "C": 0.0,
+            "G": -0.01,
+            "T": -0.01
+          }
+        },
+        {
+          "pos": -1,
+          "ref": "T",
+          "scores": {
+            "A": -0.03,
+            "C": -0.01,
+            "G": -0.02,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": 0,
+          "ref": "C",
+          "scores": {
+            "A": -0.04,
+            "C": 0.0,
+            "G": -0.02,
+            "T": -0.01
+          }
+        },
+        {
+          "pos": 1,
+          "ref": "G",
+          "scores": {
+            "A": -0.02,
+            "C": -0.01,
+            "G": 0.0,
+            "T": -0.02
+          }
+        },
+        {
+          "pos": 2,
+          "ref": "C",
+          "scores": {
+            "A": -0.01,
+            "C": 0.0,
+            "G": -0.03,
+            "T": -0.01
+          }
+        }
+      ],
+      "motifs_disrupted": [],
+      "motifs_created": []
+    },
+    "tissue_sensitivity": [
+      {
+        "lineage": "Hepatic",
+        "tissue": "HepG2",
+        "ref_level": 98.0,
+        "alt_level": 97.8,
+        "sensitivity_delta": -0.002,
+        "quantile": 0.04
+      },
+      {
+        "lineage": "Musculoskeletal",
+        "tissue": "Skeletal Muscle",
+        "ref_level": 95.0,
+        "alt_level": 94.9,
+        "sensitivity_delta": -0.001,
+        "quantile": 0.03
+      },
+      {
+        "lineage": "Cardiovascular",
+        "tissue": "Heart",
+        "ref_level": 94.0,
+        "alt_level": 94.1,
+        "sensitivity_delta": 0.001,
+        "quantile": 0.02
+      },
+      {
+        "lineage": "Neural",
+        "tissue": "Brain",
+        "ref_level": 96.0,
+        "alt_level": 95.8,
+        "sensitivity_delta": -0.002,
+        "quantile": 0.05
+      },
+      {
+        "lineage": "Hematopoietic",
+        "tissue": "Blood",
+        "ref_level": 92.0,
+        "alt_level": 92.0,
+        "sensitivity_delta": 0.0,
+        "quantile": 0.01
+      },
+      {
+        "lineage": "Epithelial",
+        "tissue": "Skin",
+        "ref_level": 97.0,
+        "alt_level": 96.9,
+        "sensitivity_delta": -0.001,
+        "quantile": 0.03
+      }
+    ],
+    "discovery_hits": [
+      {
+        "biosample": "HepG2",
+        "curie": "EFO:0001187",
+        "modality": "RNA-seq",
+        "raw_score": -0.01,
+        "quantile": 0.04,
+        "flag": "Neutral"
+      },
+      {
+        "biosample": "HepG2",
+        "curie": "EFO:0001187",
+        "modality": "DNase-seq",
+        "raw_score": -0.02,
+        "quantile": 0.03,
+        "flag": "Neutral"
+      },
+      {
+        "biosample": "Skeletal Muscle",
+        "curie": "UBERON:0001134",
+        "modality": "Splice Junction",
+        "raw_score": -0.5,
+        "quantile": 0.025,
+        "flag": "Neutral"
+      },
+      {
+        "biosample": "Brain",
+        "curie": "UBERON:0000955",
+        "modality": "H3K27ac",
+        "raw_score": 0.05,
+        "quantile": 0.035,
+        "flag": "Neutral"
+      }
+    ],
+    "causal_flow": [
+      {
+        "step": 1,
+        "stage": "Variant Locus",
+        "description": "chr7:5529776 C>T synonymous variant in ACTB Exon 4."
+      },
+      {
+        "step": 2,
+        "stage": "Motif Analysis",
+        "description": "No critical transcription factor or splice regulatory element disrupted or created."
+      },
+      {
+        "step": 3,
+        "stage": "Chromatin Stability",
+        "description": "DNase accessibility and active histone marks remain identical between Ref and Alt."
+      },
+      {
+        "step": 4,
+        "stage": "Splicing Fidelity",
+        "description": "Canonical Exon 3-4 and Exon 4-5 junctions maintain full expression fidelity."
+      },
+      {
+        "step": 5,
+        "stage": "Phenotypic Outcome",
+        "description": "Neutral benign control; no significant downstream molecular perturbation."
+      }
+    ]
+  }
+}
+</script>
+
+<script>
+(function() {
+  "use strict";
+
+  // Data Store Initialization
+  let benchmarkData = {};
+  try {
+    const rawPayload = document.getElementById("benchmarkDataStore").textContent.trim();
+    if (rawPayload && !rawPayload.startsWith("__BENCHMARK")) {
+      benchmarkData = JSON.parse(rawPayload);
+    }
+  } catch (e) {
+    console.warn("Could not parse embedded JSON payload:", e);
+  }
+
+  // Active state
+  let currentCaseKey = "syn_COL6A2_skip";
+  let activeCase = benchmarkData[currentCaseKey] || {};
+  let isAltState = true;
+  let isAutoSpin = true;
+  let showDeltaTracks = false;
+  let zoomPercent = 100;
+
+  // 3D Canvas Variables
+  let rotX = 0.3;
+  let rotY = 0.0;
+  let isDragging3D = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  let animFrameId = null;
+
+  // Theme Handling
+  const themeToggleBtn = document.getElementById("themeToggleBtn");
+  function updateThemeButtonText() {
+    const isDark = document.documentElement.classList.contains("dark");
+    themeToggleBtn.textContent = isDark ? "Light" : "Dark";
+  }
+  themeToggleBtn.addEventListener("click", () => {
+    const isDark = document.documentElement.classList.contains("dark");
+    if (isDark) {
+      document.documentElement.classList.remove("dark");
+      document.documentElement.classList.add("light");
+    } else {
+      document.documentElement.classList.remove("light");
+      document.documentElement.classList.add("dark");
+    }
+    updateThemeButtonText();
+    renderAll();
+  });
+
+  // Dynamic Case Selector Initialization
+  const caseSelector = document.getElementById("caseSelector");
+  const caseSelectorLabel = document.getElementById("caseSelectorLabel");
+
+  function populateCaseSelector() {
+    caseSelector.innerHTML = "";
+    const keys = Object.keys(benchmarkData);
+    if (keys.length === 0) return;
+
+    if (keys.length === 1) {
+      caseSelectorLabel.textContent = "Active Variant:";
+    } else {
+      caseSelectorLabel.textContent = "Select Variant / Case:";
+    }
+
+    keys.forEach(k => {
+      const item = benchmarkData[k];
+      const opt = document.createElement("option");
+      opt.value = k;
+      const geneStr = item.gene_symbol ? `${item.gene_symbol} ` : "";
+      const varStr = item.variant_id ? `[${item.variant_id}] ` : "";
+      const conseqStr = item.consequence ? `(${item.consequence})` : "";
+      opt.textContent = `${geneStr}${varStr}${conseqStr}`.trim() || k;
+      if (k === currentCaseKey) opt.selected = true;
+      caseSelector.appendChild(opt);
+    });
+  }
+
+  caseSelector.addEventListener("change", (e) => {
+    currentCaseKey = e.target.value;
+    if (benchmarkData[currentCaseKey]) {
+      activeCase = benchmarkData[currentCaseKey];
+      updateCaseIdentity();
+      renderAll();
+    }
+  });
+
+  // Custom JSON Upload handling directly from UI
+  const uploadJsonBtn = document.getElementById("uploadJsonBtn");
+  const jsonFileInput = document.getElementById("jsonFileInput");
+
+  uploadJsonBtn.addEventListener("click", () => {
+    jsonFileInput.click();
+  });
+
+  jsonFileInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const uploaded = JSON.parse(evt.target.result);
+        if (uploaded.case_id) {
+          benchmarkData[uploaded.case_id] = uploaded;
+          currentCaseKey = uploaded.case_id;
+        } else if (typeof uploaded === "object") {
+          benchmarkData = Object.assign({}, benchmarkData, uploaded);
+          currentCaseKey = Object.keys(uploaded)[0] || currentCaseKey;
+        }
+        activeCase = benchmarkData[currentCaseKey] || {};
+        populateCaseSelector();
+        updateCaseIdentity();
+        renderAll();
+        uploadJsonBtn.textContent = "Loaded!";
+        setTimeout(() => { uploadJsonBtn.textContent = "Load JSON"; }, 2000);
+      } catch (err) {
+        alert("Error parsing JSON file: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Drawer
+  const openDrawerBtn = document.getElementById("openDrawerBtn");
+  const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+  const drawerOverlay = document.getElementById("drawerOverlay");
+  const jsonDrawer = document.getElementById("jsonDrawer");
+  const copyJsonBtn = document.getElementById("copyJsonBtn");
+  const jsonTreeViewer = document.getElementById("jsonTreeViewer");
+
+  function syntaxHighlightJson(jsonObj) {
+    let jsonStr = typeof jsonObj === "string" ? jsonObj : JSON.stringify(jsonObj, null, 2);
+    jsonStr = jsonStr.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return jsonStr.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      function(match) {
+        let cls = "json-number";
+        if (/^"/.test(match)) {
+          if (/:$/.test(match)) {
+            cls = "json-key";
+          } else {
+            cls = "json-string";
+          }
+        } else if (/true|false/.test(match)) {
+          cls = "json-boolean";
+        } else if (/null/.test(match)) {
+          cls = "json-null";
+        }
+        return '<span class="' + cls + '">' + match + '</span>';
+      }
+    );
+  }
+
+  function openDrawer() {
+    jsonTreeViewer.innerHTML = syntaxHighlightJson(activeCase);
+    drawerOverlay.style.display = "block";
+    jsonDrawer.classList.add("open");
+  }
+  function closeDrawer() {
+    drawerOverlay.style.display = "none";
+    jsonDrawer.classList.remove("open");
+  }
+  openDrawerBtn.addEventListener("click", openDrawer);
+  closeDrawerBtn.addEventListener("click", closeDrawer);
+  drawerOverlay.addEventListener("click", closeDrawer);
+  copyJsonBtn.addEventListener("click", () => {
+    navigator.clipboard.writeText(JSON.stringify(activeCase, null, 2));
+    copyJsonBtn.textContent = "Copied!";
+    setTimeout(() => { copyJsonBtn.textContent = "Copy JSON"; }, 1500);
+  });
+
+  // 3D Controls
+  const toggleRefAltBtn = document.getElementById("toggleRefAltBtn");
+  const stateLabel = document.getElementById("stateLabel");
+  const toggleSpinBtn = document.getElementById("toggleSpinBtn");
+  const resetCamBtn = document.getElementById("resetCamBtn");
+
+  toggleRefAltBtn.addEventListener("click", () => {
+    isAltState = !isAltState;
+    stateLabel.textContent = isAltState ? "ALT (Mutant)" : "REF (Wildtype)";
+    stateLabel.style.color = isAltState ? "var(--accent-coral)" : "var(--accent-blue)";
+    document.getElementById("canvas3dStatus").textContent = isAltState ? 
+      "Mutant Nucleotide Ablated - TF Dissociated" : "Reference Consensus - TF Protein Bound";
+  });
+
+  toggleSpinBtn.addEventListener("click", () => {
+    isAutoSpin = !isAutoSpin;
+    toggleSpinBtn.textContent = `Auto-Spin: ${isAutoSpin ? "ON" : "OFF"}`;
+  });
+
+  resetCamBtn.addEventListener("click", () => {
+    rotX = 0.3;
+    rotY = 0.0;
+  });
+
+  // Track Zoom Slider & Delta View
+  const trackZoomSlider = document.getElementById("trackZoomSlider");
+  const toggleDeltaTracksBtn = document.getElementById("toggleDeltaTracksBtn");
+
+  trackZoomSlider.addEventListener("input", (e) => {
+    zoomPercent = parseInt(e.target.value, 10);
+    renderTracks();
+  });
+
+  toggleDeltaTracksBtn.addEventListener("click", () => {
+    showDeltaTracks = !showDeltaTracks;
+    toggleDeltaTracksBtn.innerHTML = showDeltaTracks ? 
+      "View: <b style='color:var(--accent-gold);'>Differential Delta (Alt - Ref)</b>" : 
+      "View: <b>Overlay (Ref / Alt)</b>";
+    renderTracks();
+  });
+
+  // Discovery Filter
+  const discoveryFilterSelect = document.getElementById("discoveryFilterSelect");
+  discoveryFilterSelect.addEventListener("change", renderDiscoveryHits);
+
+  // Update DOM Identity Elements
+  function updateCaseIdentity() {
+    document.getElementById("cardVariantId").textContent = activeCase.variant_id || "Variant";
+    document.getElementById("cardGeneTitle").textContent = `${activeCase.gene_symbol || "Gene"} (${activeCase.gene_id || ""})`;
+    document.getElementById("cardConsequenceBadge").textContent = activeCase.consequence || "Annotation";
+    document.getElementById("cardTranscriptBadge").textContent = `${activeCase.transcript_id || ""} (Strand ${activeCase.strand || "+"})`;
+    document.getElementById("cardRsId").textContent = activeCase.rs_id || "";
+    document.getElementById("cardPrimaryBiosample").textContent = activeCase.primary_biosample || "";
+    document.getElementById("cardCurie").textContent = activeCase.ontology_curie || "";
+    document.getElementById("cardLineage").textContent = activeCase.cell_lineage || "";
+    document.getElementById("cardHgvs").textContent = activeCase.hgvs || "";
+
+    // Quick findings
+    const findingsWrap = document.getElementById("cardQuickFindings");
+    findingsWrap.innerHTML = "";
+    (activeCase.quick_findings || []).forEach(f => {
+      const el = document.createElement("div");
+      el.className = "finding-tag";
+      el.textContent = f;
+      findingsWrap.appendChild(el);
+    });
+
+    // Causal flow
+    const flowList = document.getElementById("causalFlowList");
+    flowList.innerHTML = "";
+    (activeCase.causal_flow || []).forEach(step => {
+      const item = document.createElement("div");
+      item.className = "causal-flow-step";
+      item.innerHTML = `
+        <div class="step-num">${step.step}</div>
+        <div class="step-content">
+          <div class="step-stage">${step.stage}</div>
+          <div style="color:var(--text-muted);">${step.description}</div>
+        </div>
+      `;
+      flowList.appendChild(item);
+    });
+
+    // Motif Cards
+    const motifWrap = document.getElementById("motifCardsContainer");
+    motifWrap.innerHTML = "";
+    const ism = activeCase.ism || {};
+    const disrupted = ism.motifs_disrupted || [];
+    const created = ism.motifs_created || [];
+    
+    if (disrupted.length === 0 && created.length === 0) {
+      motifWrap.innerHTML = "<div style='font-size:0.75rem; color:var(--text-muted); padding:6px;'>No significant TF motif disruptions or de novo creations detected.</div>";
+    } else {
+      disrupted.forEach(m => {
+        const c = document.createElement("div");
+        c.className = "motif-card";
+        c.style.borderColor = "var(--accent-coral)";
+        c.innerHTML = `
+          <div class="motif-card-title" style="color:var(--accent-coral);">${m.name}</div>
+          <div>JASPAR: <code>${m.jaspar_id}</code></div>
+          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+          <div style="color:var(--accent-coral); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Ablated)</div>
+        `;
+        motifWrap.appendChild(c);
+      });
+      created.forEach(m => {
+        const c = document.createElement("div");
+        c.className = "motif-card";
+        c.style.borderColor = "var(--accent-green)";
+        c.innerHTML = `
+          <div class="motif-card-title" style="color:var(--accent-green);">${m.name}</div>
+          <div>JASPAR: <code>${m.jaspar_id}</code></div>
+          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+          <div style="color:var(--accent-green); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Created)</div>
+        `;
+        motifWrap.appendChild(c);
+      });
+    }
+
+    // Matrix Table
+    const matrixBody = document.getElementById("matrixTableBody");
+    matrixBody.innerHTML = "";
+    (ism.matrix_4x4 || []).forEach(row => {
+      const tr = document.createElement("tr");
+      const offset = row.offset !== undefined ? row.offset : (row.pos !== undefined ? row.pos : 0);
+      const isTarget = offset === 0;
+      if (isTarget) tr.style.background = "rgba(56, 189, 248, 0.15)";
+      
+      const s = row.scores || {};
+      tr.innerHTML = `
+        <td><b>${offset > 0 ? "+" : ""}${offset}</b></td>
+        <td><b>${row.ref}</b></td>
+        <td style="${s.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.A !== undefined ? s.A.toFixed(2) : '-'}</td>
+        <td style="${s.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.C !== undefined ? s.C.toFixed(2) : '-'}</td>
+        <td style="${s.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.G !== undefined ? s.G.toFixed(2) : '-'}</td>
+        <td style="${s.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.T !== undefined ? s.T.toFixed(2) : '-'}</td>
+      `;
+      matrixBody.appendChild(tr);
+    });
+
+    renderDiscoveryHits();
+  }
+
+  // Render Discovery Hits Table
+  function renderDiscoveryHits() {
+    const tableBody = document.getElementById("discoveryHitsTableBody");
+    tableBody.innerHTML = "";
+    const filter = discoveryFilterSelect.value;
+    const hits = activeCase.discovery_hits || [];
+
+    hits.forEach(hit => {
+      if (filter === "high" && hit.quantile < 0.995) return;
+      if (filter === "splicing" && !hit.modality.toLowerCase().includes("splice")) return;
+      if (filter === "chromatin" && (hit.modality.toLowerCase().includes("splice") || hit.modality.toLowerCase().includes("rna"))) return;
+
+      const tr = document.createElement("tr");
+      const isHigh = hit.quantile >= 0.995;
+      tr.innerHTML = `
+        <td><b>${hit.biosample}</b></td>
+        <td><span class="badge ${hit.modality.includes('Splice') ? 'badge-severe' : 'badge-primary'}">${hit.modality}</span></td>
+        <td style="font-family:monospace; font-weight:600;">${hit.raw_score > 0 ? "+" : ""}${hit.raw_score}</td>
+        <td><span class="badge ${isHigh ? 'badge-severe' : 'badge-neutral'}">${(hit.quantile * 100).toFixed(1)}%</span></td>
+      `;
+      tableBody.appendChild(tr);
+    });
+  }
+
+  // 1. Gauge Renderer
+  function renderGauge() {
+    const canvas = document.getElementById("gaugeCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const score = activeCase.severity_score !== undefined ? activeCase.severity_score : 50;
+    const cx = w / 2;
+    const cy = h - 14;
+    const radius = 60;
+    const lineWidth = 12;
+
+    // Background track arc (180 deg)
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, 2 * Math.PI, false);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = document.documentElement.classList.contains("dark") ? "#1e293b" : "#e2e8f0";
+    ctx.stroke();
+
+    // Tick lines at 0%, 25%, 50%, 75%, 100%
+    const tickPercentages = [0, 25, 50, 75, 100];
+    tickPercentages.forEach(pct => {
+      const a = Math.PI + (pct / 100) * Math.PI;
+      const rInner = radius - 8;
+      const rOuter = radius + 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + rInner * Math.cos(a), cy + rInner * Math.sin(a));
+      ctx.lineTo(cx + rOuter * Math.cos(a), cy + rOuter * Math.sin(a));
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = document.documentElement.classList.contains("dark") ? "rgba(148, 163, 184, 0.4)" : "rgba(100, 116, 139, 0.4)";
+      ctx.stroke();
+    });
+
+    // Value gradient arc
+    const grad = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+    grad.addColorStop(0, "#10b981");
+    grad.addColorStop(0.5, "#f59e0b");
+    grad.addColorStop(1, "#ef4444");
+
+    const clampedScore = Math.max(0, Math.min(100, score));
+    const endAngle = Math.PI + (clampedScore / 100) * Math.PI;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, endAngle, false);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = grad;
+    ctx.stroke();
+
+    // Sharp Tapered Needle with Arrow Pointer
+    const needleAngle = Math.PI + (clampedScore / 100) * Math.PI;
+    const needleLength = radius - 2;
+    const tipX = cx + needleLength * Math.cos(needleAngle);
+    const tipY = cy + needleLength * Math.sin(needleAngle);
+
+    const perpAngle = needleAngle + Math.PI / 2;
+    const baseHalfWidth = 4;
+    const baseLeftX = cx + baseHalfWidth * Math.cos(perpAngle);
+    const baseLeftY = cy + baseHalfWidth * Math.sin(perpAngle);
+    const baseRightX = cx - baseHalfWidth * Math.cos(perpAngle);
+    const baseRightY = cy - baseHalfWidth * Math.sin(perpAngle);
+    const tailX = cx - 8 * Math.cos(needleAngle);
+    const tailY = cy - 8 * Math.sin(needleAngle);
+
+    // Draw needle polygon with pointer
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(baseLeftX, baseLeftY);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(baseRightX, baseRightY);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+    ctx.shadowBlur = 5;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Center pivot hub
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, 2 * Math.PI);
+    ctx.fillStyle = "#0f172a";
+    ctx.fill();
+
+    // Text labels
+    const valEl = document.getElementById("gaugeValText");
+    valEl.textContent = `${score}%`;
+    valEl.style.color = score >= 75 ? "var(--accent-coral)" : (score >= 40 ? "var(--accent-gold)" : "var(--accent-green)");
+
+    const labelEl = document.getElementById("gaugeLabelText");
+    labelEl.textContent = activeCase.severity_label || (score >= 75 ? "High Regulatory Severity" : (score >= 40 ? "Moderate Regulatory Impact" : "Benign / Neutral"));
+  }
+
+  // 2. 3D DNA Double Helix & Chromatin Conformation Visualizer
+  function init3D() {
+    const canvas = document.getElementById("canvas3D");
+    canvas.addEventListener("mousedown", (e) => {
+      isDragging3D = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { isDragging3D = false; });
+    window.addEventListener("mousemove", (e) => {
+      if (isDragging3D) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        rotY += dx * 0.01;
+        rotX += dy * 0.01;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+    });
+
+    function render3DLoop() {
+      if (isAutoSpin && !isDragging3D) {
+        rotY += 0.008;
+      }
+
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const numBases = 28;
+      const helixRadius = 42;
+      const helixLength = 340;
+      const stepZ = helixLength / numBases;
+
+      // Project 3D to 2D function
+      function project(x, y, z) {
+        // Rotate around X
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+        const y1 = y * cosX - z * sinX;
+        const z1 = y * sinX + z * cosX;
+
+        // Rotate around Y
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const x2 = x * cosY + z1 * sinY;
+        const z2 = -x * sinY + z1 * cosY;
+
+        const fov = 400;
+        const scale = fov / (fov + z2 + 200);
+        return {
+          x: cx + x2 * scale,
+          y: cy + y1 * scale,
+          z: z2,
+          scale: scale
+        };
+      }
+
+      // Draw background Chromatin Loop
+      ctx.beginPath();
+      const loopRadius = isAltState ? 110 : 90;
+      const loopSegments = 40;
+      for (let i = 0; i <= loopSegments; i++) {
+        const angle = (i / loopSegments) * Math.PI * 2;
+        const lx = Math.cos(angle) * loopRadius * 1.5;
+        const ly = Math.sin(angle) * loopRadius * 0.7 - 20;
+        const lz = Math.sin(angle * 2) * 30;
+        const p = project(lx, ly, lz);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = isAltState ? "rgba(244, 63, 94, 0.35)" : "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = isAltState ? 1.5 : 2.5;
+      if (isAltState) ctx.setLineDash([4, 4]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Transcription Factor Complex in REF state
+      if (!isAltState) {
+        const tfCenter = project(0, -helixRadius - 20, 0);
+        ctx.beginPath();
+        ctx.arc(tfCenter.x, tfCenter.y, 22 * tfCenter.scale, 0, Math.PI * 2);
+        const tfGrad = ctx.createRadialGradient(tfCenter.x, tfCenter.y, 2, tfCenter.x, tfCenter.y, 22 * tfCenter.scale);
+        tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.9)");
+        tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+        ctx.fillStyle = tfGrad;
+        ctx.fill();
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("TF COMPLEX", tfCenter.x, tfCenter.y + 3);
+      } else {
+        // Dissociating particles in ALT state
+        const time = Date.now() * 0.003;
+        for (let k = 0; k < 6; k++) {
+          const partX = Math.sin(time + k) * 50;
+          const partY = -helixRadius - 40 - Math.cos(time + k * 1.5) * 30;
+          const partZ = Math.sin(k) * 40;
+          const pp = project(partX, partY, partZ);
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, 4 * pp.scale, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(244, 63, 94, 0.8)";
+          ctx.fill();
+        }
+      }
+
+      // Collect Helix Elements (bases, backbones) for depth sorting
+      const renderElements = [];
+      const mutantIndex = Math.floor(numBases / 2);
+
+      for (let i = 0; i < numBases; i++) {
+        const zPos = (i - numBases / 2) * stepZ;
+        const angle = i * 0.45 + rotY;
+
+        const x1 = Math.cos(angle) * helixRadius;
+        const y1 = Math.sin(angle) * helixRadius;
+        const p1 = project(x1, y1, zPos);
+
+        const x2 = Math.cos(angle + Math.PI) * helixRadius;
+        const y2 = Math.sin(angle + Math.PI) * helixRadius;
+        const p2 = project(x2, y2, zPos);
+
+        const isMutant = (i === mutantIndex);
+
+        renderElements.push({
+          type: "rung",
+          p1: p1,
+          p2: p2,
+          z: (p1.z + p2.z) / 2,
+          isMutant: isMutant
+        });
+
+        renderElements.push({
+          type: "node",
+          p: p1,
+          z: p1.z,
+          strand: 1,
+          isMutant: isMutant
+        });
+
+        renderElements.push({
+          type: "node",
+          p: p2,
+          z: p2.z,
+          strand: 2,
+          isMutant: isMutant
+        });
+      }
+
+      // Sort back-to-front
+      renderElements.sort((a, b) => b.z - a.z);
+
+      renderElements.forEach(el => {
+        if (el.type === "rung") {
+          ctx.beginPath();
+          ctx.moveTo(el.p1.x, el.p1.y);
+          ctx.lineTo(el.p2.x, el.p2.y);
+          ctx.lineWidth = (el.isMutant ? 3.5 : 2.0) * el.p1.scale;
+          ctx.strokeStyle = el.isMutant ? (isAltState ? "#f43f5e" : "#fbbf24") : "#475569";
+          ctx.stroke();
+        } else if (el.type === "node") {
+          const r = (el.isMutant ? 8 : 5) * el.p.scale;
+          ctx.beginPath();
+          ctx.arc(el.p.x, el.p.y, r, 0, Math.PI * 2);
+          
+          if (el.isMutant) {
+            ctx.fillStyle = isAltState ? "#f43f5e" : "#38bdf8";
+            ctx.shadowColor = isAltState ? "#f43f5e" : "#38bdf8";
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.fillStyle = el.strand === 1 ? "#38bdf8" : "#818cf8";
+            ctx.shadowBlur = 0;
+          }
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          if (el.isMutant) {
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 8px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF"), el.p.x, el.p.y + 3);
+          }
+        }
+      });
+
+      animFrameId = requestAnimationFrame(render3DLoop);
+    }
+
+    render3DLoop();
+  }
+
+  // 3. Lineage Sensitivity Radar Plot
+  function renderRadar() {
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const data = activeCase.tissue_sensitivity || [];
+    if (data.length === 0) return;
+
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxRadius = 75;
+    const numPoints = data.length;
+    const angleStep = (Math.PI * 2) / numPoints;
+
+    // Background concentric rings
+    for (let r = 1; r <= 4; r++) {
+      const radius = (r / 4) * maxRadius;
+      ctx.beginPath();
+      for (let i = 0; i < numPoints; i++) {
+        const a = i * angleStep - Math.PI / 2;
+        const x = cx + radius * Math.cos(a);
+        const y = cy + radius * Math.sin(a);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Spokes and labels
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const x = cx + maxRadius * Math.cos(a);
+      const y = cy + maxRadius * Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.stroke();
+
+      const lx = cx + (maxRadius + 18) * Math.cos(a);
+      const ly = cy + (maxRadius + 14) * Math.sin(a);
+      ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? "center" : (Math.cos(a) > 0 ? "left" : "right");
+      ctx.fillText(data[i].lineage || "", lx, ly);
+    }
+
+    // Draw Reference polygon (Blue)
+    ctx.beginPath();
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const val = (data[i].ref_level || 50) / 100;
+      const x = cx + val * maxRadius * Math.cos(a);
+      const y = cy + val * maxRadius * Math.sin(a);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+    ctx.fill();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw Mutant Alt polygon (Red)
+    ctx.beginPath();
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const val = (data[i].alt_level || 50) / 100;
+      const x = cx + val * maxRadius * Math.cos(a);
+      const y = cy + val * maxRadius * Math.sin(a);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(244, 63, 94, 0.3)";
+    ctx.fill();
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // 4. Synchronized Multi-Track Epigenomic & Expression Browser
+  function renderTracks() {
+    const canvas = document.getElementById("tracksCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const tracks = activeCase.tracks || {};
+    const coords = tracks.coordinates || [];
+    if (coords.length === 0) return;
+
+    const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
+    const startIdx = 0;
+    const endIdx = visibleCount;
+    const subCoords = coords.slice(startIdx, endIdx);
+
+    const paddingLeft = 140;
+    const paddingRight = 30;
+    const plotWidth = w - paddingLeft - paddingRight;
+
+    const trackConfigs = [
+      { name: "Gene Model", key: "gene_model", height: 40, type: "gene" },
+      { name: "RNA-seq (RPKM)", key: "rna_seq", height: 75, colRef: "#38bdf8", colAlt: "#f97316", type: "signal" },
+      { name: "DNase Accessibility", key: "dnase", height: 75, colRef: "#34d399", colAlt: "#ef4444", type: "signal" },
+      { name: "H3K27ac (Enhancer)", key: "h3k27ac", height: 75, colRef: "#a855f7", colAlt: "#fbbf24", type: "signal" },
+      { name: "H3K4me3 (Promoter)", key: "h3k4me3", height: 75, colRef: "#ec4899", colAlt: "#6366f1", type: "signal" }
+    ];
+
+    let curY = 10;
+
+    trackConfigs.forEach(tc => {
+      // Draw track label
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(tc.name, paddingLeft - 15, curY + tc.height / 2 + 3);
+
+      // Track box
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(paddingLeft, curY, plotWidth, tc.height);
+
+      if (tc.type === "gene") {
+        const gene = tracks.gene_model || {};
+        const exons = gene.exons || [];
+        const minC = subCoords[0];
+        const maxC = subCoords[subCoords.length - 1];
+
+        // Backbone line
+        ctx.beginPath();
+        ctx.moveTo(paddingLeft, curY + tc.height / 2);
+        ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        exons.forEach(ex => {
+          if (ex.end >= minC && ex.start <= maxC) {
+            const x1 = paddingLeft + ((Math.max(minC, ex.start) - minC) / (maxC - minC)) * plotWidth;
+            const x2 = paddingLeft + ((Math.min(maxC, ex.end) - minC) / (maxC - minC)) * plotWidth;
+            const ew = Math.max(8, x2 - x1);
+            
+            ctx.fillStyle = ex.skipped ? "#ef4444" : (ex.is_enhancer ? "#10b981" : (ex.is_promoter ? "#8b5cf6" : "#0284c7"));
+            ctx.fillRect(x1, curY + 8, ew, tc.height - 16);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 8px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(ex.name, x1 + ew / 2, curY + tc.height / 2 + 3);
+          }
+        });
+      } else {
+        const signalData = tracks[tc.key] || {};
+        const refVals = (signalData.ref || []).slice(startIdx, endIdx);
+        const altVals = (signalData.alt || []).slice(startIdx, endIdx);
+        const maxVal = Math.max(1, ...refVals, ...altVals);
+
+        function getY(val) {
+          return curY + tc.height - (val / maxVal) * (tc.height - 10) - 5;
+        }
+
+        if (showDeltaTracks) {
+          // Render Differential Delta Track (Alt - Ref)
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const delta = altVals[i] - refVals[i];
+            const normDelta = (delta / maxVal) * (tc.height / 2 - 8);
+            const py = curY + tc.height / 2 - normDelta;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Zero axis line
+          ctx.beginPath();
+          ctx.moveTo(paddingLeft, curY + tc.height / 2);
+          ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
+          ctx.setLineDash([2, 2]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          // Render Ref Curve
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const py = getY(refVals[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = tc.colRef;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Render Alt Curve
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const py = getY(altVals[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = tc.colAlt;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      curY += tc.height + 6;
+    });
+
+    // Genomic Coordinate axis at bottom
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "9px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`${subCoords[0]} bp`, paddingLeft, curY + 12);
+    ctx.textAlign = "right";
+    ctx.fillText(`${subCoords[subCoords.length - 1]} bp`, paddingLeft + plotWidth, curY + 12);
+  }
+
+  // Crosshair tracking on tracks canvas
+  const tracksCanvas = document.getElementById("tracksCanvas");
+  tracksCanvas.addEventListener("mousemove", (e) => {
+    const rect = tracksCanvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (tracksCanvas.width / rect.width);
+    const paddingLeft = 140;
+    const paddingRight = 30;
+    const plotWidth = tracksCanvas.width - paddingLeft - paddingRight;
+
+    if (mx >= paddingLeft && mx <= paddingLeft + plotWidth) {
+      const coords = activeCase.tracks?.coordinates || [];
+      const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
+      const subCoords = coords.slice(0, visibleCount);
+      const frac = (mx - paddingLeft) / plotWidth;
+      const idx = Math.min(subCoords.length - 1, Math.floor(frac * subCoords.length));
+      const pos = subCoords[idx];
+      document.getElementById("tracksCoordDisplay").textContent = `Genomic Position: chr${activeCase.chromosome || ""}:${pos} bp`;
+    }
+  });
+
+  // 5. Interactive Sashimi Splicing Studio
+  function renderSashimi() {
+    const canvas = document.getElementById("sashimiCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const splicing = activeCase.splicing || {};
+    const dPsi = splicing.delta_psi !== undefined ? splicing.delta_psi : 0;
+    document.getElementById("sashimiDeltaPsiBadge").textContent = `Delta PSI: ${dPsi > 0 ? "+" : ""}${dPsi.toFixed(3)}`;
+    document.getElementById("sashimiNmdStatus").textContent = `NMD Predicted: ${Math.abs(dPsi) > 0.5 ? "YES" : "NO"}`;
+
+    const canonicalJuncs = splicing.canonical_junctions || [];
+    const aberrantJuncs = splicing.aberrant_junctions || [];
+
+    const exons = [
+      { name: "Exon 2", start: 80, end: 180 },
+      { name: "Exon 3", start: 240, end: 340, isSkipped: Math.abs(dPsi) > 0.5 },
+      { name: "Exon 4", start: 400, end: 500 }
+    ];
+
+    const exonY = h - 50;
+
+    // Draw Intron Backbone
+    ctx.beginPath();
+    ctx.moveTo(50, exonY + 12);
+    ctx.lineTo(w - 50, exonY + 12);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw Exons
+    exons.forEach(ex => {
+      ctx.fillStyle = ex.isSkipped ? "#ef4444" : "#0284c7";
+      ctx.fillRect(ex.start, exonY, ex.end - ex.start, 24);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ex.name, (ex.start + ex.end) / 2, exonY + 16);
+
+      if (ex.isSkipped) {
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ex.start - 4, exonY - 4, ex.end - ex.start + 8, 32);
+      }
+    });
+
+    // Helper for Bezier junction arcs
+    function drawArc(startX, endX, kVal, isAberrant, label) {
+      const midX = (startX + endX) / 2;
+      const arcHeight = Math.min(110, Math.max(30, kVal * 0.7));
+      const cpY = exonY - arcHeight;
+
+      ctx.beginPath();
+      ctx.moveTo(startX, exonY);
+      ctx.quadraticCurveTo(midX, cpY, endX, exonY);
+      ctx.strokeStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.lineWidth = Math.min(6, Math.max(1.5, kVal / 25));
+      ctx.stroke();
+
+      // Label at apex
+      ctx.fillStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`k=${kVal.toFixed(1)}`, midX, cpY - 4);
+    }
+
+    // Draw Canonical Arcs
+    canonicalJuncs.forEach((j, idx) => {
+      const k = isAltState ? j.k_alt : j.k_ref;
+      if (idx === 0) drawArc(180, 240, k, false, j.name);
+      else if (idx === 1) drawArc(340, 400, k, false, j.name);
+    });
+
+    // Draw Aberrant Skipping Arc
+    aberrantJuncs.forEach(j => {
+      const k = isAltState ? j.k_alt : j.k_ref;
+      drawArc(180, 400, k, true, j.name);
+    });
+  }
+
+  // 6. In-Silico Mutagenesis (ISM) SeqLogo
+  function renderSeqLogo() {
+    const canvas = document.getElementById("seqLogoCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const ism = activeCase.ism || {};
+    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const numBases = seq.length;
+    const colW = w / numBases;
+
+    ctx.font = "bold 14px monospace";
+    ctx.textAlign = "center";
+
+    const baseColors = {
+      "A": "#10b981",
+      "C": "#0284c7",
+      "G": "#f59e0b",
+      "T": "#ef4444"
+    };
+
+    for (let i = 0; i < numBases; i++) {
+      const b = seq[i];
+      const cx = i * colW + colW / 2;
+      const isTarget = (i === posInWin);
+
+      if (isTarget) {
+        ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+        ctx.fillRect(i * colW, 4, colW, h - 8);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(i * colW, 4, colW, h - 8);
+      }
+
+      ctx.fillStyle = baseColors[b] || "#94a3b8";
+      ctx.fillText(b, cx, h / 2 + 5);
+
+      if (isTarget) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText(isAltState ? `Alt:${activeCase.alt}` : `Ref:${activeCase.ref}`, cx, h - 6);
+        ctx.font = "bold 14px monospace";
+      }
+    }
+  }
+
+  // Global Render All Panels
+  function renderAll() {
+    renderGauge();
+    renderRadar();
+    renderTracks();
+    renderSashimi();
+    renderSeqLogo();
+  }
+
+  // Initialization
+  window.addEventListener("load", () => {
+    populateCaseSelector();
+    updateCaseIdentity();
+    init3D();
+    renderAll();
+  });
+
+  window.addEventListener("resize", renderAll);
+
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphagenome-variant-visualization"
+version = "0.1.0"
+description = "AlphaGenome Variant Visualization and Interpretation Skill with Interactive UI Dashboard"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.24.0",
+    "matplotlib>=3.7.0",
+    "pandas>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+]
+
+[project.scripts]
+alphagenome-lookup-gene = "scripts.lookup_gene_info:main"
+alphagenome-resolve-ontology = "scripts.resolve_ontology_terms:main"
+alphagenome-interpret-splicing = "scripts.interpret_splicing:main"
+alphagenome-analyze-ism = "scripts.analyze_ism:main"
+alphagenome-visualize-tracks = "scripts.visualize_genome_tracks:main"
+alphagenome-visualize-effects = "scripts.visualize_variant_effects:main"
+alphagenome-generate-dashboard = "scripts.generate_dashboard:main"

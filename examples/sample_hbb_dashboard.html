@@ -1,0 +1,3011 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AlphaGenome Variant Visualization</title>
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-card: #131b2e;
+      --bg-card-hover: #1c2640;
+      --border-color: #233252;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-coral: #f43f5e;
+      --accent-gold: #fbbf24;
+      --accent-green: #34d399;
+      --accent-purple: #a855f7;
+    }
+
+    html.light {
+      --bg-main: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f8fafc;
+      --border-color: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent-blue: #0284c7;
+      --accent-coral: #e11d48;
+      --accent-gold: #d97706;
+      --accent-green: #059669;
+      --accent-purple: #7c3aed;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 16px;
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Layout Containers */
+    .dashboard-container {
+      max-width: 1560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+    .top-bar-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .top-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons & Controls */
+    .btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover {
+      background: #334155;
+      border-color: #475569;
+    }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+    }
+    .select-dropdown {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border-color);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      max-width: 380px;
+    }
+    html.light .select-dropdown {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    html.light .btn {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    html.light .btn:hover {
+      background: #cbd5e1;
+    }
+
+    /* Header Identity Card */
+    .identity-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .identity-card { grid-template-columns: 1fr; }
+    }
+    .variant-main-badge {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-family: ui-monospace, monospace;
+      color: var(--accent-blue);
+      margin-bottom: 4px;
+    }
+    .variant-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.82rem;
+      margin-top: 6px;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: inline-block;
+    }
+    .badge-primary { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid var(--accent-blue); }
+    .badge-severe { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
+    .badge-gain { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); border: 1px solid var(--border-color); }
+
+    /* Gauge */
+    .gauge-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .gauge-canvas { width: 160px; height: 95px; }
+    .gauge-val { font-size: 1.25rem; font-weight: 800; font-family: ui-monospace, monospace; margin-top: 2px; }
+    .gauge-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* Quick findings bar */
+    .quick-findings-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .finding-tag {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    html.light .finding-tag {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    /* Grid for Panels */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1080px) {
+      .grid-2col { grid-template-columns: 1fr; }
+    }
+
+    /* Panel Base */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 8px;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-main);
+    }
+    .panel-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* Canvas Elements */
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      background: #080d18;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+    html.light .canvas-container {
+      background: #f8fafc;
+    }
+    canvas { display: block; width: 100%; }
+
+    /* Discovery Hits Table */
+    .hits-table-wrap {
+      max-height: 230px;
+      overflow-y: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
+    .hits-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    .hits-table th, .hits-table td {
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .hits-table th {
+      background: #1e293b;
+      position: sticky;
+      top: 0;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    html.light .hits-table th {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    /* Motif cards */
+    .motif-cards-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .motif-card {
+      background: #1e293b;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.8rem;
+    }
+    html.light .motif-card {
+      background: #f8fafc;
+    }
+    .motif-card-title {
+      font-weight: 700;
+      color: var(--accent-blue);
+      margin-bottom: 4px;
+    }
+
+    /* Substitution Matrix */
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      text-align: center;
+    }
+    .matrix-table th, .matrix-table td {
+      padding: 4px 6px;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Causal flow */
+    .causal-flow-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .causal-flow-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #1a2234;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+    html.light .causal-flow-step {
+      background: #f8fafc;
+    }
+    .step-num {
+      background: var(--accent-blue);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.75rem;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-content { flex: 1; }
+    .step-stage { font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+
+    /* Slide-over Drawer */
+    .drawer-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.6);
+      display: none;
+      z-index: 1000;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: -600px;
+      width: 580px;
+      max-width: 90vw;
+      height: 100vh;
+      background: var(--bg-card);
+      border-left: 1px solid var(--border-color);
+      z-index: 1001;
+      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      box-shadow: -4px 0 20px rgba(0, 0, 0, 0.5);
+    }
+    .drawer.open { right: 0; }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      background: #090d16;
+      color: #f8fafc;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .json-key { color: #38bdf8; font-weight: 600; }
+    .json-string { color: #34d399; }
+    .json-number { color: #fbbf24; font-weight: 600; }
+    .json-boolean { color: #f43f5e; font-weight: 600; }
+    .json-null { color: #94a3b8; font-style: italic; }
+  </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+
+  <!-- Top Action Bar -->
+  <header class="top-bar">
+    <div class="top-bar-title">
+      <span>AlphaGenome Variant Visualization</span>
+    </div>
+    <div class="top-bar-actions">
+      <div id="caseSelectorContainer" style="display:flex; align-items:center; gap:8px;">
+        <label id="caseSelectorLabel" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Variant Case:</label>
+        <select id="caseSelector" class="select-dropdown"></select>
+      </div>
+      <input type="file" id="jsonFileInput" accept=".json" style="display:none;">
+      <button id="uploadJsonBtn" class="btn" title="Load custom variant JSON">Load JSON</button>
+      <button id="themeToggleBtn" class="btn" title="Toggle Theme">Light</button>
+      <button id="openDrawerBtn" class="btn btn-primary" title="Inspect Raw JSON">Raw JSON Inspector</button>
+    </div>
+  </header>
+
+  <!-- Identity Card -->
+  <section class="identity-card" id="identityCard">
+    <div>
+      <div class="variant-main-badge" id="cardVariantId">chr21:46126238:G>C</div>
+      <div style="font-size:0.95rem; font-weight:700;" id="cardGeneTitle">COL6A2 (Collagen Type VI Alpha 2 Chain)</div>
+      <div class="variant-meta-row">
+        <span class="badge badge-severe" id="cardConsequenceBadge">Canonical Splice Donor Mutation</span>
+        <span class="badge badge-primary" id="cardTranscriptBadge">ENST00000300305 (Strand +)</span>
+        <span class="badge badge-neutral" id="cardRsId">rs886042101_syn</span>
+      </div>
+      <div class="quick-findings-bar" id="cardQuickFindings"></div>
+    </div>
+
+    <div class="gauge-wrapper">
+      <canvas id="gaugeCanvas" class="gauge-canvas" width="160" height="95"></canvas>
+      <div class="gauge-val" id="gaugeValText">94%</div>
+      <div class="gauge-label" id="gaugeLabelText">High Regulatory Severity</div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:4px; font-size:0.82rem; border-left:1px solid var(--border-color); padding-left:16px;">
+      <div><span style="color:var(--text-muted);">Primary Target:</span> <b id="cardPrimaryBiosample">Skeletal Muscle</b></div>
+      <div><span style="color:var(--text-muted);">CURIE:</span> <code id="cardCurie" style="color:var(--accent-blue);">UBERON:0001134</code></div>
+      <div><span style="color:var(--text-muted);">Lineage:</span> <b id="cardLineage">Musculoskeletal</b></div>
+      <div><span style="color:var(--text-muted);">HGVS:</span> <span id="cardHgvs" style="font-size:0.75rem; font-family:monospace;">NC_000021.9:g.46126238G>C</span></div>
+    </div>
+  </section>
+
+  <!-- Row 1: 3D Chromatin Conformation & Tissue Sensitivity Radar -->
+  <div class="grid-2col">
+    
+    <!-- Panel 1: 3D Helix & Chromatin -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 1: 3D Chromatin & DNA Conformation</div>
+        <div class="panel-controls">
+          <button id="toggleRefAltBtn" class="btn" style="font-size:0.75rem;">State: <b id="stateLabel" style="color:var(--accent-coral);">ALT (Mutant)</b></button>
+          <button id="toggleSpinBtn" class="btn" style="font-size:0.75rem;">Auto-Spin: ON</button>
+          <button id="resetCamBtn" class="btn" style="font-size:0.75rem;">Reset</button>
+        </div>
+      </div>
+      <div class="canvas-container" style="height: 300px;">
+        <canvas id="canvas3D" width="600" height="300"></canvas>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+        <span>Interaction: Mouse drag to rotate (360°), scroll wheel to zoom</span>
+        <span id="canvas3dStatus" style="color:var(--accent-blue); font-weight:600;">TF Bound & Loop State Active</span>
+      </div>
+    </div>
+
+    <!-- Panel 2: Tissue Sensitivity Radar & Discovery Grid -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 2: Lineage Sensitivity & Discovery Hits</div>
+        <div class="panel-controls">
+          <select id="discoveryFilterSelect" class="select-dropdown" style="font-size:0.75rem; padding:4px 6px;">
+            <option value="all">All Hits</option>
+            <option value="high">High Impact (>0.995)</option>
+            <option value="splicing">Splicing Only</option>
+            <option value="chromatin">Chromatin Only</option>
+          </select>
+        </div>
+      </div>
+      
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; align-items:center;">
+        <div class="canvas-container" style="height: 220px;">
+          <canvas id="radarCanvas" width="300" height="220"></canvas>
+        </div>
+        <div class="hits-table-wrap">
+          <table class="hits-table">
+            <thead>
+              <tr>
+                <th>Biosample</th>
+                <th>Modality</th>
+                <th>Delta</th>
+                <th>Quantile</th>
+              </tr>
+            </thead>
+            <tbody id="discoveryHitsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="font-size:0.75rem; color:var(--text-muted); display:flex; justify-content:space-between;">
+        <span>Multi-lineage spider baseline (Blue) vs mutant impact (Red)</span>
+        <span>Screened across 11 functional modalities</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 2: Synchronized Epigenomic & Expression Tracks -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Panel 3: Synchronized Multi-Track Epigenomic & Expression Browser</div>
+      <div class="panel-controls">
+        <button id="toggleDeltaTracksBtn" class="btn" style="font-size:0.75rem;">View: <b>Overlay (Ref / Alt)</b></button>
+        <span style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:8px;">Zoom Window:</span>
+        <input type="range" id="trackZoomSlider" min="20" max="100" value="100" style="width:100px; cursor:pointer;">
+      </div>
+    </div>
+    <div class="canvas-container" style="height: 380px;">
+      <canvas id="tracksCanvas" width="1200" height="380"></canvas>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+      <span id="tracksCoordDisplay">Coordinates: Hover over track for position readout</span>
+      <span>Overlay: Ref Allele (Cyan) vs. Alt Allele (Orange) with Delta difference fill</span>
+    </div>
+  </div>
+
+  <!-- Row 3: Sashimi Splicing Studio & In-Silico Mutagenesis (ISM) -->
+  <div class="grid-2col">
+    
+    <!-- Panel 4: Interactive Sashimi Splicing Studio -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 4: Interactive Sashimi Splicing Studio</div>
+        <div class="panel-controls">
+          <span class="badge badge-severe" id="sashimiDeltaPsiBadge">Delta PSI: -0.960</span>
+        </div>
+      </div>
+      <div class="canvas-container" style="height: 240px;">
+        <canvas id="sashimiCanvas" width="600" height="240"></canvas>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+        <span>Canonical Junctions (Blue Arcs) | Aberrant / Skipping Junctions (Neon Coral Arcs)</span>
+        <span id="sashimiNmdStatus" style="font-weight:600; color:var(--accent-coral);">NMD Predicted: YES</span>
+      </div>
+    </div>
+
+    <!-- Panel 5: In-Silico Mutagenesis & TF Motif Disruption -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Panel 5: In-Silico Mutagenesis & TF Motif Studio</div>
+      </div>
+      
+      <!-- SeqLogo Canvas -->
+      <div class="canvas-container" style="height: 100px;">
+        <canvas id="seqLogoCanvas" width="600" height="100"></canvas>
+      </div>
+
+      <!-- TF Motif Cards and Substitution Matrix -->
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+        <div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Affected TF Motifs:</div>
+          <div class="motif-cards-container" id="motifCardsContainer"></div>
+        </div>
+        <div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px; color:var(--text-muted);">Substitution Matrix (Offset -2 to +2):</div>
+          <div style="overflow-x:auto;">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>Offset</th>
+                  <th>Ref</th>
+                  <th>A</th>
+                  <th>C</th>
+                  <th>G</th>
+                  <th>T</th>
+                </tr>
+              </thead>
+              <tbody id="matrixTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Row 4: Molecular Mechanism Causal Flow -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Panel 6: Molecular Mechanism Causal Cascade</div>
+    </div>
+    <div class="causal-flow-list" id="causalFlowList"></div>
+  </div>
+
+</div>
+
+<!-- Slide-Over Drawer for Raw JSON Data Inspector -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="jsonDrawer">
+  <div class="drawer-header">
+    <div style="font-size:1.05rem; font-weight:700;">Raw Analysis JSON Data Inspector</div>
+    <div style="display:flex; gap:8px;">
+      <button id="copyJsonBtn" class="btn">Copy JSON</button>
+      <button id="closeDrawerBtn" class="btn">Close</button>
+    </div>
+  </div>
+  <pre class="drawer-body" id="jsonTreeViewer"></pre>
+</div>
+
+<!-- Embedded Benchmark Dataset -->
+<script id="benchmarkDataStore" type="application/json">
+{
+  "upload_HBB_cryptic_pseudoexon": {
+    "case_id": "upload_HBB_cryptic_pseudoexon",
+    "variant_id": "chr11:5226780:A>G",
+    "rs_id": "rs113840291_syn",
+    "hgvs": "NC_000011.10:g.5226780A>G (NM_000518.5:c.315+240A>G)",
+    "chromosome": "chr11",
+    "position": 5226780,
+    "ref": "A",
+    "alt": "G",
+    "gene_symbol": "HBB",
+    "gene_id": "ENSG00000244734",
+    "transcript_id": "ENST00000335295",
+    "strand": "-",
+    "consequence": "Deep Intronic Cryptic Splice Site & Pseudo-Exon Inclusion",
+    "severity_score": 96,
+    "severity_label": "Severe Regulatory Disruption",
+    "primary_biosample": "Bone Marrow Erythroblasts",
+    "ontology_curie": "CL:0000765",
+    "cell_lineage": "Hematopoietic",
+    "quick_findings": [
+      "De Novo Cryptic 5' Splice Donor Activated",
+      "Aberrant Pseudo-Exon (+128bp) Inclusion",
+      "-78% Mature Beta-Globin RNA Expression",
+      "Premature Termination Codon (NMD Degradation)"
+    ],
+    "tracks": {
+      "coordinates": [
+        5225000,
+        5225040,
+        5225080,
+        5225120,
+        5225160,
+        5225200,
+        5225240,
+        5225280,
+        5225320,
+        5225360,
+        5225400,
+        5225440,
+        5225480,
+        5225520,
+        5225560,
+        5225600,
+        5225640,
+        5225680,
+        5225720,
+        5225760,
+        5225800,
+        5225840,
+        5225880,
+        5225920,
+        5225960,
+        5226000,
+        5226040,
+        5226080,
+        5226120,
+        5226160,
+        5226200,
+        5226240,
+        5226280,
+        5226320,
+        5226360,
+        5226400,
+        5226440,
+        5226480,
+        5226520,
+        5226560,
+        5226600,
+        5226640,
+        5226680,
+        5226720,
+        5226760,
+        5226800,
+        5226840,
+        5226880,
+        5226920,
+        5226960,
+        5227000,
+        5227040,
+        5227080,
+        5227120,
+        5227160,
+        5227200,
+        5227240,
+        5227280,
+        5227320,
+        5227360,
+        5227400,
+        5227440,
+        5227480,
+        5227520,
+        5227560,
+        5227600,
+        5227640,
+        5227680,
+        5227720,
+        5227760,
+        5227800,
+        5227840,
+        5227880,
+        5227920,
+        5227960,
+        5228000,
+        5228040,
+        5228080,
+        5228120,
+        5228160,
+        5228200,
+        5228240,
+        5228280,
+        5228320,
+        5228360,
+        5228400,
+        5228440,
+        5228480,
+        5228520,
+        5228560,
+        5228600,
+        5228640,
+        5228680,
+        5228720,
+        5228760,
+        5228800,
+        5228840,
+        5228880,
+        5228920,
+        5228960
+      ],
+      "gene_model": {
+        "gene": "HBB",
+        "strand": "-",
+        "exons": [
+          {
+            "name": "Exon 1",
+            "start": 5227000,
+            "end": 5227200
+          },
+          {
+            "name": "Exon 2",
+            "start": 5226500,
+            "end": 5226723
+          },
+          {
+            "name": "Pseudo-Exon",
+            "start": 5226750,
+            "end": 5226878,
+            "skipped": true
+          },
+          {
+            "name": "Exon 3",
+            "start": 5225400,
+            "end": 5225700
+          }
+        ]
+      },
+      "rna_seq": {
+        "ref": [
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          14.0,
+          14.0,
+          14.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          128.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0,
+          14.0
+        ],
+        "alt": [
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          99.4,
+          99.4,
+          99.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          34.4,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32,
+          9.32
+        ],
+        "unit": "RPKM"
+      },
+      "dnase": {
+        "ref": [
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          96.0,
+          96.0,
+          96.0,
+          96.0,
+          96.0,
+          96.0,
+          96.0,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6,
+          9.6
+        ],
+        "alt": [
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          54.519999999999996,
+          54.519999999999996,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          94.0,
+          94.0,
+          94.0,
+          94.0,
+          94.0,
+          94.0,
+          94.0,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52,
+          9.52
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k27ac": {
+        "ref": [
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          107.0,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75,
+          16.75
+        ],
+        "alt": [
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          46.6,
+          46.6,
+          46.6,
+          46.6,
+          16.6,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          104.0,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6,
+          16.6
+        ],
+        "unit": "Normalized Read Density"
+      },
+      "h3k4me3": {
+        "ref": [
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          90.0,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4,
+          12.4
+        ],
+        "alt": [
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          88.0,
+          88.0,
+          88.0,
+          88.0,
+          88.0,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34,
+          12.34
+        ],
+        "unit": "Normalized Read Density"
+      }
+    },
+    "splicing": {
+      "gene": "HBB",
+      "delta_psi": -0.78,
+      "psi_ref": 0.99,
+      "psi_alt": 0.21,
+      "canonical_junctions": [
+        {
+          "name": "Exon 1 -> Exon 2",
+          "donor": 5227000,
+          "acceptor": 5226723,
+          "k_ref": 185.0,
+          "k_alt": 182.0,
+          "delta": -3.0,
+          "status": "Canonical Unchanged"
+        },
+        {
+          "name": "Exon 2 -> Exon 3",
+          "donor": 5226500,
+          "acceptor": 5225700,
+          "k_ref": 190.5,
+          "k_alt": 38.2,
+          "delta": -152.3,
+          "status": "Severe Loss"
+        }
+      ],
+      "aberrant_junctions": [
+        {
+          "name": "Exon 2 -> Pseudo-Exon (5226750)",
+          "donor": 5226500,
+          "acceptor": 5226750,
+          "k_ref": 0.0,
+          "k_alt": 154.6,
+          "delta": 154.6,
+          "status": "Novel Gain",
+          "type": "Pseudo-Exon Inclusion"
+        },
+        {
+          "name": "Pseudo-Exon (5226780) -> Exon 3",
+          "donor": 5226780,
+          "acceptor": 5225700,
+          "k_ref": 0.0,
+          "k_alt": 152.8,
+          "delta": 152.8,
+          "status": "Novel Gain",
+          "type": "Cryptic Splice Donor"
+        }
+      ],
+      "splice_site_shifts": [
+        {
+          "site": "Deep Intronic Cryptic Donor",
+          "pos": 5226780,
+          "ref_score": 1.2,
+          "alt_score": 11.4,
+          "delta": 10.2,
+          "type": "Cryptic Donor Creation"
+        },
+        {
+          "site": "Exon 2 Canonical Donor",
+          "pos": 5226500,
+          "ref_score": 9.6,
+          "alt_score": 9.5,
+          "delta": -0.1,
+          "type": "Donor Unchanged"
+        }
+      ]
+    },
+    "ism": {
+      "window_start": 5226760,
+      "window_end": 5226800,
+      "ref_sequence": "ATCTTAGTTAGATAAATAGTAAGTAGTTTTTGGTCTATTT",
+      "position_in_window": 18,
+      "ref_base": "A",
+      "alt_base": "G",
+      "importance_scores": [
+        0.06,
+        0.08,
+        0.12,
+        0.18,
+        0.25,
+        0.4,
+        0.65,
+        0.88,
+        0.95,
+        0.99,
+        1.0,
+        0.98,
+        0.94,
+        0.82,
+        0.64,
+        0.45,
+        0.3,
+        0.2,
+        0.99,
+        0.92,
+        0.8,
+        0.62,
+        0.44,
+        0.31,
+        0.2,
+        0.14,
+        0.1,
+        0.08,
+        0.06,
+        0.05,
+        0.04,
+        0.03,
+        0.03,
+        0.02,
+        0.02,
+        0.01,
+        0.01,
+        0.01,
+        0.01,
+        0.01
+      ],
+      "substitution_scores": {
+        "A": 0.0,
+        "C": -0.15,
+        "G": 0.98,
+        "T": -0.05
+      },
+      "matrix_4x4": [
+        {
+          "pos": -2,
+          "ref": "T",
+          "scores": {
+            "A": -0.2,
+            "C": -0.1,
+            "G": 0.1,
+            "T": 0.0
+          }
+        },
+        {
+          "pos": -1,
+          "ref": "A",
+          "scores": {
+            "A": 0.0,
+            "C": -0.3,
+            "G": 0.4,
+            "T": -0.2
+          }
+        },
+        {
+          "pos": 0,
+          "ref": "A",
+          "scores": {
+            "A": 0.0,
+            "C": -0.15,
+            "G": 0.98,
+            "T": -0.05
+          }
+        },
+        {
+          "pos": 1,
+          "ref": "G",
+          "scores": {
+            "A": -0.85,
+            "C": -0.9,
+            "G": 0.0,
+            "T": -0.8
+          }
+        },
+        {
+          "pos": 2,
+          "ref": "T",
+          "scores": {
+            "A": -0.9,
+            "C": -0.85,
+            "G": -0.88,
+            "T": 0.0
+          }
+        }
+      ],
+      "motifs_disrupted": [
+        {
+          "name": "KLF1 Erythroid Transcription Factor",
+          "jaspar_id": "MA0493.2",
+          "ref_score": 10.8,
+          "alt_score": 3.2,
+          "delta": -7.6,
+          "strand": "+"
+        }
+      ],
+      "motifs_created": [
+        {
+          "name": "5' Splice Donor Consensus (MAG|GTRAGT)",
+          "jaspar_id": "SD_U1_01",
+          "ref_score": 2.1,
+          "alt_score": 13.6,
+          "delta": 11.5,
+          "strand": "+"
+        }
+      ]
+    },
+    "tissue_sensitivity": [
+      {
+        "lineage": "Hematopoietic",
+        "tissue": "Bone Marrow Erythroblasts",
+        "ref_level": 98.0,
+        "alt_level": 21.5,
+        "sensitivity_delta": -0.78,
+        "quantile": 0.999
+      },
+      {
+        "lineage": "Hepatic",
+        "tissue": "Fetal Liver",
+        "ref_level": 82.0,
+        "alt_level": 24.6,
+        "sensitivity_delta": -0.7,
+        "quantile": 0.995
+      },
+      {
+        "lineage": "Cardiovascular",
+        "tissue": "Endothelium",
+        "ref_level": 14.0,
+        "alt_level": 13.5,
+        "sensitivity_delta": -0.04,
+        "quantile": 0.22
+      },
+      {
+        "lineage": "Musculoskeletal",
+        "tissue": "Skeletal Muscle",
+        "ref_level": 6.0,
+        "alt_level": 5.9,
+        "sensitivity_delta": -0.02,
+        "quantile": 0.11
+      },
+      {
+        "lineage": "Neural",
+        "tissue": "Brain Cortex",
+        "ref_level": 4.0,
+        "alt_level": 4.0,
+        "sensitivity_delta": 0.0,
+        "quantile": 0.04
+      },
+      {
+        "lineage": "Epithelial",
+        "tissue": "Skin Fibroblast",
+        "ref_level": 5.0,
+        "alt_level": 4.9,
+        "sensitivity_delta": -0.02,
+        "quantile": 0.09
+      }
+    ],
+    "discovery_hits": [
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "Splice Junction",
+        "raw_score": -152.3,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "RNA-seq",
+        "raw_score": -2.18,
+        "quantile": 0.999,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Erythroblasts",
+        "curie": "CL:0000765",
+        "modality": "DNase-seq",
+        "raw_score": 45.0,
+        "quantile": 0.996,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Fetal Liver",
+        "curie": "UBERON:0000475",
+        "modality": "Splice Junction",
+        "raw_score": -110.0,
+        "quantile": 0.995,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Bone Marrow CD34+",
+        "curie": "CL:0000037",
+        "modality": "RNA-seq",
+        "raw_score": -1.95,
+        "quantile": 0.994,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Whole Blood",
+        "curie": "UBERON:0000178",
+        "modality": "RNA-seq",
+        "raw_score": -1.8,
+        "quantile": 0.992,
+        "flag": "High Impact"
+      },
+      {
+        "biosample": "Skeletal Muscle",
+        "curie": "UBERON:0001134",
+        "modality": "RNA-seq",
+        "raw_score": -0.02,
+        "quantile": 0.11,
+        "flag": "Neutral"
+      },
+      {
+        "biosample": "Brain Cortex",
+        "curie": "UBERON:0000955",
+        "modality": "H3K27ac",
+        "raw_score": 0.01,
+        "quantile": 0.04,
+        "flag": "Neutral"
+      }
+    ],
+    "causal_flow": [
+      {
+        "step": 1,
+        "stage": "Variant Locus",
+        "description": "chr11:5226780 A>G deep intronic mutation in HBB Intron 2 (+240bp from Exon 2)."
+      },
+      {
+        "step": 2,
+        "stage": "De Novo Splice Donor",
+        "description": "Creates a high-affinity U1 snRNA binding consensus sequence (MAG|GTRAGT, score +11.5)."
+      },
+      {
+        "step": 3,
+        "stage": "Pseudo-Exon Activation",
+        "description": "Spliceosome activates an upstream cryptic acceptor and the mutant donor, incorporating a 128bp pseudo-exon."
+      },
+      {
+        "step": 4,
+        "stage": "Frameshift & Premature Stop",
+        "description": "Insertion of 128bp shifts the open reading frame, generating a premature termination codon."
+      },
+      {
+        "step": 5,
+        "stage": "Phenotypic Outcome",
+        "description": "Nonsense-mediated decay degrades 78% of HBB mRNA in erythroblasts, causing severe beta-thalassemia phenotype."
+      }
+    ]
+  }
+}
+</script>
+
+<script>
+(function() {
+  "use strict";
+
+  // Data Store Initialization
+  let benchmarkData = {};
+  try {
+    const rawPayload = document.getElementById("benchmarkDataStore").textContent.trim();
+    if (rawPayload && !rawPayload.startsWith("__BENCHMARK")) {
+      benchmarkData = JSON.parse(rawPayload);
+    }
+  } catch (e) {
+    console.warn("Could not parse embedded JSON payload:", e);
+  }
+
+  // Active state
+  let currentCaseKey = "upload_HBB_cryptic_pseudoexon";
+  let activeCase = benchmarkData[currentCaseKey] || {};
+  let isAltState = true;
+  let isAutoSpin = true;
+  let showDeltaTracks = false;
+  let zoomPercent = 100;
+
+  // 3D Canvas Variables
+  let rotX = 0.3;
+  let rotY = 0.0;
+  let isDragging3D = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  let animFrameId = null;
+
+  // Theme Handling
+  const themeToggleBtn = document.getElementById("themeToggleBtn");
+  function updateThemeButtonText() {
+    const isDark = document.documentElement.classList.contains("dark");
+    themeToggleBtn.textContent = isDark ? "Light" : "Dark";
+  }
+  themeToggleBtn.addEventListener("click", () => {
+    const isDark = document.documentElement.classList.contains("dark");
+    if (isDark) {
+      document.documentElement.classList.remove("dark");
+      document.documentElement.classList.add("light");
+    } else {
+      document.documentElement.classList.remove("light");
+      document.documentElement.classList.add("dark");
+    }
+    updateThemeButtonText();
+    renderAll();
+  });
+
+  // Dynamic Case Selector Initialization
+  const caseSelector = document.getElementById("caseSelector");
+  const caseSelectorLabel = document.getElementById("caseSelectorLabel");
+
+  function populateCaseSelector() {
+    caseSelector.innerHTML = "";
+    const keys = Object.keys(benchmarkData);
+    if (keys.length === 0) return;
+
+    if (keys.length === 1) {
+      caseSelectorLabel.textContent = "Active Variant:";
+    } else {
+      caseSelectorLabel.textContent = "Select Variant / Case:";
+    }
+
+    keys.forEach(k => {
+      const item = benchmarkData[k];
+      const opt = document.createElement("option");
+      opt.value = k;
+      const geneStr = item.gene_symbol ? `${item.gene_symbol} ` : "";
+      const varStr = item.variant_id ? `[${item.variant_id}] ` : "";
+      const conseqStr = item.consequence ? `(${item.consequence})` : "";
+      opt.textContent = `${geneStr}${varStr}${conseqStr}`.trim() || k;
+      if (k === currentCaseKey) opt.selected = true;
+      caseSelector.appendChild(opt);
+    });
+  }
+
+  caseSelector.addEventListener("change", (e) => {
+    currentCaseKey = e.target.value;
+    if (benchmarkData[currentCaseKey]) {
+      activeCase = benchmarkData[currentCaseKey];
+      updateCaseIdentity();
+      renderAll();
+    }
+  });
+
+  // Custom JSON Upload handling directly from UI
+  const uploadJsonBtn = document.getElementById("uploadJsonBtn");
+  const jsonFileInput = document.getElementById("jsonFileInput");
+
+  uploadJsonBtn.addEventListener("click", () => {
+    jsonFileInput.click();
+  });
+
+  jsonFileInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const uploaded = JSON.parse(evt.target.result);
+        if (uploaded.case_id) {
+          benchmarkData[uploaded.case_id] = uploaded;
+          currentCaseKey = uploaded.case_id;
+        } else if (typeof uploaded === "object") {
+          benchmarkData = Object.assign({}, benchmarkData, uploaded);
+          currentCaseKey = Object.keys(uploaded)[0] || currentCaseKey;
+        }
+        activeCase = benchmarkData[currentCaseKey] || {};
+        populateCaseSelector();
+        updateCaseIdentity();
+        renderAll();
+        uploadJsonBtn.textContent = "Loaded!";
+        setTimeout(() => { uploadJsonBtn.textContent = "Load JSON"; }, 2000);
+      } catch (err) {
+        alert("Error parsing JSON file: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Drawer
+  const openDrawerBtn = document.getElementById("openDrawerBtn");
+  const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+  const drawerOverlay = document.getElementById("drawerOverlay");
+  const jsonDrawer = document.getElementById("jsonDrawer");
+  const copyJsonBtn = document.getElementById("copyJsonBtn");
+  const jsonTreeViewer = document.getElementById("jsonTreeViewer");
+
+  function syntaxHighlightJson(jsonObj) {
+    let jsonStr = typeof jsonObj === "string" ? jsonObj : JSON.stringify(jsonObj, null, 2);
+    jsonStr = jsonStr.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return jsonStr.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      function(match) {
+        let cls = "json-number";
+        if (/^"/.test(match)) {
+          if (/:$/.test(match)) {
+            cls = "json-key";
+          } else {
+            cls = "json-string";
+          }
+        } else if (/true|false/.test(match)) {
+          cls = "json-boolean";
+        } else if (/null/.test(match)) {
+          cls = "json-null";
+        }
+        return '<span class="' + cls + '">' + match + '</span>';
+      }
+    );
+  }
+
+  function openDrawer() {
+    jsonTreeViewer.innerHTML = syntaxHighlightJson(activeCase);
+    drawerOverlay.style.display = "block";
+    jsonDrawer.classList.add("open");
+  }
+  function closeDrawer() {
+    drawerOverlay.style.display = "none";
+    jsonDrawer.classList.remove("open");
+  }
+  openDrawerBtn.addEventListener("click", openDrawer);
+  closeDrawerBtn.addEventListener("click", closeDrawer);
+  drawerOverlay.addEventListener("click", closeDrawer);
+  copyJsonBtn.addEventListener("click", () => {
+    navigator.clipboard.writeText(JSON.stringify(activeCase, null, 2));
+    copyJsonBtn.textContent = "Copied!";
+    setTimeout(() => { copyJsonBtn.textContent = "Copy JSON"; }, 1500);
+  });
+
+  // 3D Controls
+  const toggleRefAltBtn = document.getElementById("toggleRefAltBtn");
+  const stateLabel = document.getElementById("stateLabel");
+  const toggleSpinBtn = document.getElementById("toggleSpinBtn");
+  const resetCamBtn = document.getElementById("resetCamBtn");
+
+  toggleRefAltBtn.addEventListener("click", () => {
+    isAltState = !isAltState;
+    stateLabel.textContent = isAltState ? "ALT (Mutant)" : "REF (Wildtype)";
+    stateLabel.style.color = isAltState ? "var(--accent-coral)" : "var(--accent-blue)";
+    document.getElementById("canvas3dStatus").textContent = isAltState ? 
+      "Mutant Nucleotide Ablated - TF Dissociated" : "Reference Consensus - TF Protein Bound";
+  });
+
+  toggleSpinBtn.addEventListener("click", () => {
+    isAutoSpin = !isAutoSpin;
+    toggleSpinBtn.textContent = `Auto-Spin: ${isAutoSpin ? "ON" : "OFF"}`;
+  });
+
+  resetCamBtn.addEventListener("click", () => {
+    rotX = 0.3;
+    rotY = 0.0;
+  });
+
+  // Track Zoom Slider & Delta View
+  const trackZoomSlider = document.getElementById("trackZoomSlider");
+  const toggleDeltaTracksBtn = document.getElementById("toggleDeltaTracksBtn");
+
+  trackZoomSlider.addEventListener("input", (e) => {
+    zoomPercent = parseInt(e.target.value, 10);
+    renderTracks();
+  });
+
+  toggleDeltaTracksBtn.addEventListener("click", () => {
+    showDeltaTracks = !showDeltaTracks;
+    toggleDeltaTracksBtn.innerHTML = showDeltaTracks ? 
+      "View: <b style='color:var(--accent-gold);'>Differential Delta (Alt - Ref)</b>" : 
+      "View: <b>Overlay (Ref / Alt)</b>";
+    renderTracks();
+  });
+
+  // Discovery Filter
+  const discoveryFilterSelect = document.getElementById("discoveryFilterSelect");
+  discoveryFilterSelect.addEventListener("change", renderDiscoveryHits);
+
+  // Update DOM Identity Elements
+  function updateCaseIdentity() {
+    document.getElementById("cardVariantId").textContent = activeCase.variant_id || "Variant";
+    document.getElementById("cardGeneTitle").textContent = `${activeCase.gene_symbol || "Gene"} (${activeCase.gene_id || ""})`;
+    document.getElementById("cardConsequenceBadge").textContent = activeCase.consequence || "Annotation";
+    document.getElementById("cardTranscriptBadge").textContent = `${activeCase.transcript_id || ""} (Strand ${activeCase.strand || "+"})`;
+    document.getElementById("cardRsId").textContent = activeCase.rs_id || "";
+    document.getElementById("cardPrimaryBiosample").textContent = activeCase.primary_biosample || "";
+    document.getElementById("cardCurie").textContent = activeCase.ontology_curie || "";
+    document.getElementById("cardLineage").textContent = activeCase.cell_lineage || "";
+    document.getElementById("cardHgvs").textContent = activeCase.hgvs || "";
+
+    // Quick findings
+    const findingsWrap = document.getElementById("cardQuickFindings");
+    findingsWrap.innerHTML = "";
+    (activeCase.quick_findings || []).forEach(f => {
+      const el = document.createElement("div");
+      el.className = "finding-tag";
+      el.textContent = f;
+      findingsWrap.appendChild(el);
+    });
+
+    // Causal flow
+    const flowList = document.getElementById("causalFlowList");
+    flowList.innerHTML = "";
+    (activeCase.causal_flow || []).forEach(step => {
+      const item = document.createElement("div");
+      item.className = "causal-flow-step";
+      item.innerHTML = `
+        <div class="step-num">${step.step}</div>
+        <div class="step-content">
+          <div class="step-stage">${step.stage}</div>
+          <div style="color:var(--text-muted);">${step.description}</div>
+        </div>
+      `;
+      flowList.appendChild(item);
+    });
+
+    // Motif Cards
+    const motifWrap = document.getElementById("motifCardsContainer");
+    motifWrap.innerHTML = "";
+    const ism = activeCase.ism || {};
+    const disrupted = ism.motifs_disrupted || [];
+    const created = ism.motifs_created || [];
+    
+    if (disrupted.length === 0 && created.length === 0) {
+      motifWrap.innerHTML = "<div style='font-size:0.75rem; color:var(--text-muted); padding:6px;'>No significant TF motif disruptions or de novo creations detected.</div>";
+    } else {
+      disrupted.forEach(m => {
+        const c = document.createElement("div");
+        c.className = "motif-card";
+        c.style.borderColor = "var(--accent-coral)";
+        c.innerHTML = `
+          <div class="motif-card-title" style="color:var(--accent-coral);">${m.name}</div>
+          <div>JASPAR: <code>${m.jaspar_id}</code></div>
+          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+          <div style="color:var(--accent-coral); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Ablated)</div>
+        `;
+        motifWrap.appendChild(c);
+      });
+      created.forEach(m => {
+        const c = document.createElement("div");
+        c.className = "motif-card";
+        c.style.borderColor = "var(--accent-green)";
+        c.innerHTML = `
+          <div class="motif-card-title" style="color:var(--accent-green);">${m.name}</div>
+          <div>JASPAR: <code>${m.jaspar_id}</code></div>
+          <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
+          <div style="color:var(--accent-green); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Created)</div>
+        `;
+        motifWrap.appendChild(c);
+      });
+    }
+
+    // Matrix Table
+    const matrixBody = document.getElementById("matrixTableBody");
+    matrixBody.innerHTML = "";
+    (ism.matrix_4x4 || []).forEach(row => {
+      const tr = document.createElement("tr");
+      const offset = row.offset !== undefined ? row.offset : (row.pos !== undefined ? row.pos : 0);
+      const isTarget = offset === 0;
+      if (isTarget) tr.style.background = "rgba(56, 189, 248, 0.15)";
+      
+      const s = row.scores || {};
+      tr.innerHTML = `
+        <td><b>${offset > 0 ? "+" : ""}${offset}</b></td>
+        <td><b>${row.ref}</b></td>
+        <td style="${s.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.A !== undefined ? s.A.toFixed(2) : '-'}</td>
+        <td style="${s.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.C !== undefined ? s.C.toFixed(2) : '-'}</td>
+        <td style="${s.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.G !== undefined ? s.G.toFixed(2) : '-'}</td>
+        <td style="${s.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${s.T !== undefined ? s.T.toFixed(2) : '-'}</td>
+      `;
+      matrixBody.appendChild(tr);
+    });
+
+    renderDiscoveryHits();
+  }
+
+  // Render Discovery Hits Table
+  function renderDiscoveryHits() {
+    const tableBody = document.getElementById("discoveryHitsTableBody");
+    tableBody.innerHTML = "";
+    const filter = discoveryFilterSelect.value;
+    const hits = activeCase.discovery_hits || [];
+
+    hits.forEach(hit => {
+      if (filter === "high" && hit.quantile < 0.995) return;
+      if (filter === "splicing" && !hit.modality.toLowerCase().includes("splice")) return;
+      if (filter === "chromatin" && (hit.modality.toLowerCase().includes("splice") || hit.modality.toLowerCase().includes("rna"))) return;
+
+      const tr = document.createElement("tr");
+      const isHigh = hit.quantile >= 0.995;
+      tr.innerHTML = `
+        <td><b>${hit.biosample}</b></td>
+        <td><span class="badge ${hit.modality.includes('Splice') ? 'badge-severe' : 'badge-primary'}">${hit.modality}</span></td>
+        <td style="font-family:monospace; font-weight:600;">${hit.raw_score > 0 ? "+" : ""}${hit.raw_score}</td>
+        <td><span class="badge ${isHigh ? 'badge-severe' : 'badge-neutral'}">${(hit.quantile * 100).toFixed(1)}%</span></td>
+      `;
+      tableBody.appendChild(tr);
+    });
+  }
+
+  // 1. Gauge Renderer
+  function renderGauge() {
+    const canvas = document.getElementById("gaugeCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const score = activeCase.severity_score !== undefined ? activeCase.severity_score : 50;
+    const cx = w / 2;
+    const cy = h - 14;
+    const radius = 60;
+    const lineWidth = 12;
+
+    // Background track arc (180 deg)
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, 2 * Math.PI, false);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = document.documentElement.classList.contains("dark") ? "#1e293b" : "#e2e8f0";
+    ctx.stroke();
+
+    // Tick lines at 0%, 25%, 50%, 75%, 100%
+    const tickPercentages = [0, 25, 50, 75, 100];
+    tickPercentages.forEach(pct => {
+      const a = Math.PI + (pct / 100) * Math.PI;
+      const rInner = radius - 8;
+      const rOuter = radius + 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + rInner * Math.cos(a), cy + rInner * Math.sin(a));
+      ctx.lineTo(cx + rOuter * Math.cos(a), cy + rOuter * Math.sin(a));
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = document.documentElement.classList.contains("dark") ? "rgba(148, 163, 184, 0.4)" : "rgba(100, 116, 139, 0.4)";
+      ctx.stroke();
+    });
+
+    // Value gradient arc
+    const grad = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+    grad.addColorStop(0, "#10b981");
+    grad.addColorStop(0.5, "#f59e0b");
+    grad.addColorStop(1, "#ef4444");
+
+    const clampedScore = Math.max(0, Math.min(100, score));
+    const endAngle = Math.PI + (clampedScore / 100) * Math.PI;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, endAngle, false);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = grad;
+    ctx.stroke();
+
+    // Sharp Tapered Needle with Arrow Pointer
+    const needleAngle = Math.PI + (clampedScore / 100) * Math.PI;
+    const needleLength = radius - 2;
+    const tipX = cx + needleLength * Math.cos(needleAngle);
+    const tipY = cy + needleLength * Math.sin(needleAngle);
+
+    const perpAngle = needleAngle + Math.PI / 2;
+    const baseHalfWidth = 4;
+    const baseLeftX = cx + baseHalfWidth * Math.cos(perpAngle);
+    const baseLeftY = cy + baseHalfWidth * Math.sin(perpAngle);
+    const baseRightX = cx - baseHalfWidth * Math.cos(perpAngle);
+    const baseRightY = cy - baseHalfWidth * Math.sin(perpAngle);
+    const tailX = cx - 8 * Math.cos(needleAngle);
+    const tailY = cy - 8 * Math.sin(needleAngle);
+
+    // Draw needle polygon with pointer
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(baseLeftX, baseLeftY);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(baseRightX, baseRightY);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+    ctx.shadowBlur = 5;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Center pivot hub
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, 2 * Math.PI);
+    ctx.fillStyle = "#0f172a";
+    ctx.fill();
+
+    // Text labels
+    const valEl = document.getElementById("gaugeValText");
+    valEl.textContent = `${score}%`;
+    valEl.style.color = score >= 75 ? "var(--accent-coral)" : (score >= 40 ? "var(--accent-gold)" : "var(--accent-green)");
+
+    const labelEl = document.getElementById("gaugeLabelText");
+    labelEl.textContent = activeCase.severity_label || (score >= 75 ? "High Regulatory Severity" : (score >= 40 ? "Moderate Regulatory Impact" : "Benign / Neutral"));
+  }
+
+  // 2. 3D DNA Double Helix & Chromatin Conformation Visualizer
+  function init3D() {
+    const canvas = document.getElementById("canvas3D");
+    canvas.addEventListener("mousedown", (e) => {
+      isDragging3D = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { isDragging3D = false; });
+    window.addEventListener("mousemove", (e) => {
+      if (isDragging3D) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        rotY += dx * 0.01;
+        rotX += dy * 0.01;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+    });
+
+    function render3DLoop() {
+      if (isAutoSpin && !isDragging3D) {
+        rotY += 0.008;
+      }
+
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const numBases = 28;
+      const helixRadius = 42;
+      const helixLength = 340;
+      const stepZ = helixLength / numBases;
+
+      // Project 3D to 2D function
+      function project(x, y, z) {
+        // Rotate around X
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+        const y1 = y * cosX - z * sinX;
+        const z1 = y * sinX + z * cosX;
+
+        // Rotate around Y
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const x2 = x * cosY + z1 * sinY;
+        const z2 = -x * sinY + z1 * cosY;
+
+        const fov = 400;
+        const scale = fov / (fov + z2 + 200);
+        return {
+          x: cx + x2 * scale,
+          y: cy + y1 * scale,
+          z: z2,
+          scale: scale
+        };
+      }
+
+      // Draw background Chromatin Loop
+      ctx.beginPath();
+      const loopRadius = isAltState ? 110 : 90;
+      const loopSegments = 40;
+      for (let i = 0; i <= loopSegments; i++) {
+        const angle = (i / loopSegments) * Math.PI * 2;
+        const lx = Math.cos(angle) * loopRadius * 1.5;
+        const ly = Math.sin(angle) * loopRadius * 0.7 - 20;
+        const lz = Math.sin(angle * 2) * 30;
+        const p = project(lx, ly, lz);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = isAltState ? "rgba(244, 63, 94, 0.35)" : "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = isAltState ? 1.5 : 2.5;
+      if (isAltState) ctx.setLineDash([4, 4]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Transcription Factor Complex in REF state
+      if (!isAltState) {
+        const tfCenter = project(0, -helixRadius - 20, 0);
+        ctx.beginPath();
+        ctx.arc(tfCenter.x, tfCenter.y, 22 * tfCenter.scale, 0, Math.PI * 2);
+        const tfGrad = ctx.createRadialGradient(tfCenter.x, tfCenter.y, 2, tfCenter.x, tfCenter.y, 22 * tfCenter.scale);
+        tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.9)");
+        tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+        ctx.fillStyle = tfGrad;
+        ctx.fill();
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("TF COMPLEX", tfCenter.x, tfCenter.y + 3);
+      } else {
+        // Dissociating particles in ALT state
+        const time = Date.now() * 0.003;
+        for (let k = 0; k < 6; k++) {
+          const partX = Math.sin(time + k) * 50;
+          const partY = -helixRadius - 40 - Math.cos(time + k * 1.5) * 30;
+          const partZ = Math.sin(k) * 40;
+          const pp = project(partX, partY, partZ);
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, 4 * pp.scale, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(244, 63, 94, 0.8)";
+          ctx.fill();
+        }
+      }
+
+      // Collect Helix Elements (bases, backbones) for depth sorting
+      const renderElements = [];
+      const mutantIndex = Math.floor(numBases / 2);
+
+      for (let i = 0; i < numBases; i++) {
+        const zPos = (i - numBases / 2) * stepZ;
+        const angle = i * 0.45 + rotY;
+
+        const x1 = Math.cos(angle) * helixRadius;
+        const y1 = Math.sin(angle) * helixRadius;
+        const p1 = project(x1, y1, zPos);
+
+        const x2 = Math.cos(angle + Math.PI) * helixRadius;
+        const y2 = Math.sin(angle + Math.PI) * helixRadius;
+        const p2 = project(x2, y2, zPos);
+
+        const isMutant = (i === mutantIndex);
+
+        renderElements.push({
+          type: "rung",
+          p1: p1,
+          p2: p2,
+          z: (p1.z + p2.z) / 2,
+          isMutant: isMutant
+        });
+
+        renderElements.push({
+          type: "node",
+          p: p1,
+          z: p1.z,
+          strand: 1,
+          isMutant: isMutant
+        });
+
+        renderElements.push({
+          type: "node",
+          p: p2,
+          z: p2.z,
+          strand: 2,
+          isMutant: isMutant
+        });
+      }
+
+      // Sort back-to-front
+      renderElements.sort((a, b) => b.z - a.z);
+
+      renderElements.forEach(el => {
+        if (el.type === "rung") {
+          ctx.beginPath();
+          ctx.moveTo(el.p1.x, el.p1.y);
+          ctx.lineTo(el.p2.x, el.p2.y);
+          ctx.lineWidth = (el.isMutant ? 3.5 : 2.0) * el.p1.scale;
+          ctx.strokeStyle = el.isMutant ? (isAltState ? "#f43f5e" : "#fbbf24") : "#475569";
+          ctx.stroke();
+        } else if (el.type === "node") {
+          const r = (el.isMutant ? 8 : 5) * el.p.scale;
+          ctx.beginPath();
+          ctx.arc(el.p.x, el.p.y, r, 0, Math.PI * 2);
+          
+          if (el.isMutant) {
+            ctx.fillStyle = isAltState ? "#f43f5e" : "#38bdf8";
+            ctx.shadowColor = isAltState ? "#f43f5e" : "#38bdf8";
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.fillStyle = el.strand === 1 ? "#38bdf8" : "#818cf8";
+            ctx.shadowBlur = 0;
+          }
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          if (el.isMutant) {
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 8px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF"), el.p.x, el.p.y + 3);
+          }
+        }
+      });
+
+      animFrameId = requestAnimationFrame(render3DLoop);
+    }
+
+    render3DLoop();
+  }
+
+  // 3. Lineage Sensitivity Radar Plot
+  function renderRadar() {
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const data = activeCase.tissue_sensitivity || [];
+    if (data.length === 0) return;
+
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxRadius = 75;
+    const numPoints = data.length;
+    const angleStep = (Math.PI * 2) / numPoints;
+
+    // Background concentric rings
+    for (let r = 1; r <= 4; r++) {
+      const radius = (r / 4) * maxRadius;
+      ctx.beginPath();
+      for (let i = 0; i < numPoints; i++) {
+        const a = i * angleStep - Math.PI / 2;
+        const x = cx + radius * Math.cos(a);
+        const y = cy + radius * Math.sin(a);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Spokes and labels
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const x = cx + maxRadius * Math.cos(a);
+      const y = cy + maxRadius * Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.stroke();
+
+      const lx = cx + (maxRadius + 18) * Math.cos(a);
+      const ly = cy + (maxRadius + 14) * Math.sin(a);
+      ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? "center" : (Math.cos(a) > 0 ? "left" : "right");
+      ctx.fillText(data[i].lineage || "", lx, ly);
+    }
+
+    // Draw Reference polygon (Blue)
+    ctx.beginPath();
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const val = (data[i].ref_level || 50) / 100;
+      const x = cx + val * maxRadius * Math.cos(a);
+      const y = cy + val * maxRadius * Math.sin(a);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+    ctx.fill();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw Mutant Alt polygon (Red)
+    ctx.beginPath();
+    for (let i = 0; i < numPoints; i++) {
+      const a = i * angleStep - Math.PI / 2;
+      const val = (data[i].alt_level || 50) / 100;
+      const x = cx + val * maxRadius * Math.cos(a);
+      const y = cy + val * maxRadius * Math.sin(a);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(244, 63, 94, 0.3)";
+    ctx.fill();
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // 4. Synchronized Multi-Track Epigenomic & Expression Browser
+  function renderTracks() {
+    const canvas = document.getElementById("tracksCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const tracks = activeCase.tracks || {};
+    const coords = tracks.coordinates || [];
+    if (coords.length === 0) return;
+
+    const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
+    const startIdx = 0;
+    const endIdx = visibleCount;
+    const subCoords = coords.slice(startIdx, endIdx);
+
+    const paddingLeft = 140;
+    const paddingRight = 30;
+    const plotWidth = w - paddingLeft - paddingRight;
+
+    const trackConfigs = [
+      { name: "Gene Model", key: "gene_model", height: 40, type: "gene" },
+      { name: "RNA-seq (RPKM)", key: "rna_seq", height: 75, colRef: "#38bdf8", colAlt: "#f97316", type: "signal" },
+      { name: "DNase Accessibility", key: "dnase", height: 75, colRef: "#34d399", colAlt: "#ef4444", type: "signal" },
+      { name: "H3K27ac (Enhancer)", key: "h3k27ac", height: 75, colRef: "#a855f7", colAlt: "#fbbf24", type: "signal" },
+      { name: "H3K4me3 (Promoter)", key: "h3k4me3", height: 75, colRef: "#ec4899", colAlt: "#6366f1", type: "signal" }
+    ];
+
+    let curY = 10;
+
+    trackConfigs.forEach(tc => {
+      // Draw track label
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(tc.name, paddingLeft - 15, curY + tc.height / 2 + 3);
+
+      // Track box
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(paddingLeft, curY, plotWidth, tc.height);
+
+      if (tc.type === "gene") {
+        const gene = tracks.gene_model || {};
+        const exons = gene.exons || [];
+        const minC = subCoords[0];
+        const maxC = subCoords[subCoords.length - 1];
+
+        // Backbone line
+        ctx.beginPath();
+        ctx.moveTo(paddingLeft, curY + tc.height / 2);
+        ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        exons.forEach(ex => {
+          if (ex.end >= minC && ex.start <= maxC) {
+            const x1 = paddingLeft + ((Math.max(minC, ex.start) - minC) / (maxC - minC)) * plotWidth;
+            const x2 = paddingLeft + ((Math.min(maxC, ex.end) - minC) / (maxC - minC)) * plotWidth;
+            const ew = Math.max(8, x2 - x1);
+            
+            ctx.fillStyle = ex.skipped ? "#ef4444" : (ex.is_enhancer ? "#10b981" : (ex.is_promoter ? "#8b5cf6" : "#0284c7"));
+            ctx.fillRect(x1, curY + 8, ew, tc.height - 16);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 8px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(ex.name, x1 + ew / 2, curY + tc.height / 2 + 3);
+          }
+        });
+      } else {
+        const signalData = tracks[tc.key] || {};
+        const refVals = (signalData.ref || []).slice(startIdx, endIdx);
+        const altVals = (signalData.alt || []).slice(startIdx, endIdx);
+        const maxVal = Math.max(1, ...refVals, ...altVals);
+
+        function getY(val) {
+          return curY + tc.height - (val / maxVal) * (tc.height - 10) - 5;
+        }
+
+        if (showDeltaTracks) {
+          // Render Differential Delta Track (Alt - Ref)
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const delta = altVals[i] - refVals[i];
+            const normDelta = (delta / maxVal) * (tc.height / 2 - 8);
+            const py = curY + tc.height / 2 - normDelta;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Zero axis line
+          ctx.beginPath();
+          ctx.moveTo(paddingLeft, curY + tc.height / 2);
+          ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
+          ctx.setLineDash([2, 2]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          // Render Ref Curve
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const py = getY(refVals[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = tc.colRef;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Render Alt Curve
+          ctx.beginPath();
+          for (let i = 0; i < subCoords.length; i++) {
+            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
+            const py = getY(altVals[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = tc.colAlt;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      curY += tc.height + 6;
+    });
+
+    // Genomic Coordinate axis at bottom
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "9px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`${subCoords[0]} bp`, paddingLeft, curY + 12);
+    ctx.textAlign = "right";
+    ctx.fillText(`${subCoords[subCoords.length - 1]} bp`, paddingLeft + plotWidth, curY + 12);
+  }
+
+  // Crosshair tracking on tracks canvas
+  const tracksCanvas = document.getElementById("tracksCanvas");
+  tracksCanvas.addEventListener("mousemove", (e) => {
+    const rect = tracksCanvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (tracksCanvas.width / rect.width);
+    const paddingLeft = 140;
+    const paddingRight = 30;
+    const plotWidth = tracksCanvas.width - paddingLeft - paddingRight;
+
+    if (mx >= paddingLeft && mx <= paddingLeft + plotWidth) {
+      const coords = activeCase.tracks?.coordinates || [];
+      const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
+      const subCoords = coords.slice(0, visibleCount);
+      const frac = (mx - paddingLeft) / plotWidth;
+      const idx = Math.min(subCoords.length - 1, Math.floor(frac * subCoords.length));
+      const pos = subCoords[idx];
+      document.getElementById("tracksCoordDisplay").textContent = `Genomic Position: chr${activeCase.chromosome || ""}:${pos} bp`;
+    }
+  });
+
+  // 5. Interactive Sashimi Splicing Studio
+  function renderSashimi() {
+    const canvas = document.getElementById("sashimiCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const splicing = activeCase.splicing || {};
+    const dPsi = splicing.delta_psi !== undefined ? splicing.delta_psi : 0;
+    document.getElementById("sashimiDeltaPsiBadge").textContent = `Delta PSI: ${dPsi > 0 ? "+" : ""}${dPsi.toFixed(3)}`;
+    document.getElementById("sashimiNmdStatus").textContent = `NMD Predicted: ${Math.abs(dPsi) > 0.5 ? "YES" : "NO"}`;
+
+    const canonicalJuncs = splicing.canonical_junctions || [];
+    const aberrantJuncs = splicing.aberrant_junctions || [];
+
+    const exons = [
+      { name: "Exon 2", start: 80, end: 180 },
+      { name: "Exon 3", start: 240, end: 340, isSkipped: Math.abs(dPsi) > 0.5 },
+      { name: "Exon 4", start: 400, end: 500 }
+    ];
+
+    const exonY = h - 50;
+
+    // Draw Intron Backbone
+    ctx.beginPath();
+    ctx.moveTo(50, exonY + 12);
+    ctx.lineTo(w - 50, exonY + 12);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw Exons
+    exons.forEach(ex => {
+      ctx.fillStyle = ex.isSkipped ? "#ef4444" : "#0284c7";
+      ctx.fillRect(ex.start, exonY, ex.end - ex.start, 24);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ex.name, (ex.start + ex.end) / 2, exonY + 16);
+
+      if (ex.isSkipped) {
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ex.start - 4, exonY - 4, ex.end - ex.start + 8, 32);
+      }
+    });
+
+    // Helper for Bezier junction arcs
+    function drawArc(startX, endX, kVal, isAberrant, label) {
+      const midX = (startX + endX) / 2;
+      const arcHeight = Math.min(110, Math.max(30, kVal * 0.7));
+      const cpY = exonY - arcHeight;
+
+      ctx.beginPath();
+      ctx.moveTo(startX, exonY);
+      ctx.quadraticCurveTo(midX, cpY, endX, exonY);
+      ctx.strokeStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.lineWidth = Math.min(6, Math.max(1.5, kVal / 25));
+      ctx.stroke();
+
+      // Label at apex
+      ctx.fillStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`k=${kVal.toFixed(1)}`, midX, cpY - 4);
+    }
+
+    // Draw Canonical Arcs
+    canonicalJuncs.forEach((j, idx) => {
+      const k = isAltState ? j.k_alt : j.k_ref;
+      if (idx === 0) drawArc(180, 240, k, false, j.name);
+      else if (idx === 1) drawArc(340, 400, k, false, j.name);
+    });
+
+    // Draw Aberrant Skipping Arc
+    aberrantJuncs.forEach(j => {
+      const k = isAltState ? j.k_alt : j.k_ref;
+      drawArc(180, 400, k, true, j.name);
+    });
+  }
+
+  // 6. In-Silico Mutagenesis (ISM) SeqLogo
+  function renderSeqLogo() {
+    const canvas = document.getElementById("seqLogoCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const ism = activeCase.ism || {};
+    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const numBases = seq.length;
+    const colW = w / numBases;
+
+    ctx.font = "bold 14px monospace";
+    ctx.textAlign = "center";
+
+    const baseColors = {
+      "A": "#10b981",
+      "C": "#0284c7",
+      "G": "#f59e0b",
+      "T": "#ef4444"
+    };
+
+    for (let i = 0; i < numBases; i++) {
+      const b = seq[i];
+      const cx = i * colW + colW / 2;
+      const isTarget = (i === posInWin);
+
+      if (isTarget) {
+        ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+        ctx.fillRect(i * colW, 4, colW, h - 8);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(i * colW, 4, colW, h - 8);
+      }
+
+      ctx.fillStyle = baseColors[b] || "#94a3b8";
+      ctx.fillText(b, cx, h / 2 + 5);
+
+      if (isTarget) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText(isAltState ? `Alt:${activeCase.alt}` : `Ref:${activeCase.ref}`, cx, h - 6);
+        ctx.font = "bold 14px monospace";
+      }
+    }
+  }
+
+  // Global Render All Panels
+  function renderAll() {
+    renderGauge();
+    renderRadar();
+    renderTracks();
+    renderSashimi();
+    renderSeqLogo();
+  }
+
+  // Initialization
+  window.addEventListener("load", () => {
+    populateCaseSelector();
+    updateCaseIdentity();
+    init3D();
+    renderAll();
+  });
+
+  window.addEventListener("resize", renderAll);
+
+})();
+</script>
+
+</body>
+</html>

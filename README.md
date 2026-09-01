@@ -4,6 +4,8 @@ The AlphaGenome Variant Visualization skill is a computational framework for int
 
 This skill is packaged for deployment in conversational agent platforms and execution environments adhering to standard skill specifications. It operates through an automated two-stage workflow: it first processes and quantifies the biological impact of the input query or uploaded data, and then generates an interactive HTML5 and WebGL visual dashboard (`ui/alphagenome_dashboard.html`) to visually represent the findings.
 
+![AlphaGenome Variant Visualization Skill Architecture and Workflow](assets/workflow_diagram.png)
+
 ---
 
 ## 1. Project Directory Structure and File Tree
@@ -15,6 +17,9 @@ alphagenome-variant-visualization-skill/
 ├── SKILL.md                          # Skill definition manifest and workflow runbook for agents
 ├── pyproject.toml                    # Python project configuration and script entry points
 ├── README.md                         # Project documentation and usage guide
+├── assets/                           # Documentation images and architecture diagrams
+│   ├── ui_screenshot.png             # Screenshot of the interactive 6-panel WebGL dashboard
+│   └── workflow_diagram.png          # End-to-end skill workflow and data architecture diagram
 ├── docs/
 │   ├── alphagenome_api.md            # Modality specifications, coordinate systems, and JSON schemas
 │   ├── dashboard_guide.md            # Component reference for the interactive UI dashboard panels
@@ -26,6 +31,7 @@ alphagenome-variant-visualization-skill/
 ├── scripts/
 │   ├── analyze_ism.py                # In-silico mutagenesis sequence importance and motif scanner
 │   ├── generate_dashboard.py         # Compiles analysis JSON into the standalone HTML dashboard
+│   ├── generate_workflow_diagram.py  # Renders the architecture and workflow diagram image
 │   ├── interpret_splicing.py         # Quantitative splicing and Delta PSI interpretation engine
 │   ├── lookup_gene_info.py           # Gene, transcript, TSS, and exon structure lookup
 │   ├── resolve_ontology_terms.py     # Biosample, tissue, and cell type ontology resolver
@@ -46,23 +52,8 @@ alphagenome-variant-visualization-skill/
 
 The skill follows a structured execution flow when evaluating genetic variants:
 
-```text
-+----------------------------------------------------------------------------------------+
-| STAGE 1: Automated Biological Processing & Quantitative Interpretation                 |
-| * Gene & Transcript Resolution: Locates exon intervals, strand, and TSS via local GTF. |
-| * Ontology Mapping: Resolves tissues and cell types to standard UBERON, CL, EFO CURIEs.|
-| * Splicing & Motif Analytics: Computes Delta PSI, junction shifts, and PWM motif loss. |
-| * Causal Mechanism Synthesis: Constructs a step-by-step biological cascade path.       |
-+----------------------------------------+-----------------------------------------------+
-                                         |
-                                         v
-+----------------------------------------------------------------------------------------+
-| STAGE 2: Interactive Rich UI Dashboard Compilation                                     |
-| * Compiles all numerical metrics into a standalone HTML5 and WebGL visual artifact.    |
-| * Renders 3D DNA/chromatin visualizer, Sashimi arcs, multi-track signals, and radar.   |
-| * Delivers an executive chat summary and a clickable link to the interactive dashboard.|
-+----------------------------------------------------------------------------------------+
-```
+- **Stage 1: Automated Biological Processing and Quantitative Interpretation**: Resolves target gene and transcript coordinates via Ensembl GTF, maps biosample terms to standard ontology CURIEs (UBERON, CL, EFO), computes splicing shifts ($\Delta\Psi$) and nonsense-mediated decay (NMD) risk, and performs in-silico mutagenesis across 40bp sequence windows.
+- **Stage 2: Interactive UI Dashboard Compilation**: Synthesizes the 5-stage molecular causal cascade and compiles all multi-modal predictions into a standalone, zero-dependency HTML5 and WebGL visual dashboard (`ui/alphagenome_dashboard.html`).
 
 ---
 

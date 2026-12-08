@@ -134,7 +134,7 @@ Once the assistant finishes running, click the generated link (`ui/alphagenome_d
 #### Header & Regulatory Severity Gauge
 - **Speedometer Gauge**: Displays the overall severity score from 0% (benign/neutral) to 100% (severe regulatory disruption).
 - **Benchmark Case Selector**: Allows switching between preloaded benchmark scenarios on the fly.
-- **Theme Toggle**: Switches between Dark Mode and Light Mode.
+- **Theme Selector**: Icon-only segmented control to switch between Light, Dark, and System color themes.
 - **Load JSON Button**: Opens any custom analysis JSON file from your computer directly into the interface.
 
 #### Panel 1: 3D DNA & Chromatin Conformation Visualizer

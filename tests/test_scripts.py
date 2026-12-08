@@ -291,6 +291,75 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertIn('e.target.value = "";', tpl)
         self.assertIn("Math.abs(quantileVal)", tpl)
 
+    def test_ui_template_theme_selector(self):
+        """Verify icon-only light/dark/system theme selector exists in template and compiled dashboards."""
+        from html.parser import HTMLParser
+
+        class ThemeSelectorParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.in_selector = False
+                self.selector_depth = 0
+                self.current_btn = None
+                self.buttons = []
+
+            def handle_starttag(self, tag, attrs):
+                attr_map = dict(attrs)
+                if tag == "div" and attr_map.get("id") == "themeSelector":
+                    self.in_selector = True
+                    self.selector_depth = 1
+                elif self.in_selector:
+                    if tag == "div":
+                        self.selector_depth += 1
+                    elif tag == "button":
+                        self.current_btn = {
+                            "theme": attr_map.get("data-theme"),
+                            "aria_label": attr_map.get("aria-label"),
+                            "has_svg": False,
+                            "text": "",
+                        }
+                    elif tag == "svg" and self.current_btn is not None:
+                        self.current_btn["has_svg"] = True
+
+            def handle_data(self, data):
+                if self.current_btn is not None:
+                    self.current_btn["text"] += data
+
+            def handle_endtag(self, tag):
+                if not self.in_selector:
+                    return
+                if tag == "button" and self.current_btn is not None:
+                    self.buttons.append(self.current_btn)
+                    self.current_btn = None
+                elif tag == "div":
+                    self.selector_depth -= 1
+                    if self.selector_depth == 0:
+                        self.in_selector = False
+
+        for rel_path in (
+            "ui/dashboard_template.html",
+            "ui/alphagenome_dashboard.html",
+            "examples/sample_hbb_dashboard.html",
+        ):
+            html = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            parser = ThemeSelectorParser()
+            parser.feed(html)
+            self.assertEqual(
+                [b["theme"] for b in parser.buttons],
+                ["light", "dark", "system"],
+                f"Expected light/dark/system buttons in {rel_path}",
+            )
+            for btn in parser.buttons:
+                self.assertTrue(btn["has_svg"], f"Missing SVG icon for {btn['theme']} in {rel_path}")
+                self.assertEqual(
+                    btn["text"].strip(),
+                    "",
+                    f"Theme button {btn['theme']} in {rel_path} should be icon-only with no text",
+                )
+                self.assertTrue(btn["aria_label"], f"Missing aria-label for {btn['theme']} in {rel_path}")
+            self.assertIn("(prefers-color-scheme: dark)", html)
+            self.assertNotIn('id="themeToggleBtn"', html)
+
     def test_sample_variant_upload_payload_completeness(self):
         """Verify that the fifth sample upload JSON contains all required data for all 6 UI panels."""
         upload_data = self.sample_upload

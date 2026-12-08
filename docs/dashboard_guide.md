@@ -42,7 +42,7 @@ The dashboard is delivered as a standalone, zero-dependency HTML5 application (`
 ### Header and Identity Card
 - **Case Selector Dropdown**: Switch between the four standard synthetic benchmarks (`syn_COL6A2_skip`, `syn_TP53_promoter`, `syn_HBA2_enhancer`, `syn_ACTB_control`) or custom uploaded variant files.
 - **Regulatory Severity Meter**: An animated semi-circular speedometer gauge displaying composite perturbation scores from 0 (Benign/Neutral) to 100 (Severe Disruption).
-- **Theme Toggle**: Switch between Dark Mode (`#0b0f19`) and Light Mode (`#f1f5f9`).
+- **Theme Selector**: Icon-only segmented control to switch between Light Mode (`#f1f5f9`), Dark Mode (`#0b0f19`), and System preference (`prefers-color-scheme`).
 - **Load JSON Button**: Opens custom local JSON analysis files directly into the active workbench.
 
 ### Panel 1: 3D Chromatin & DNA Conformation Visualizer

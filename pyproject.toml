@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,16 +8,16 @@ version = "0.1.0"
 description = "AlphaGenome Variant Visualization and Interpretation Skill with Interactive UI Dashboard"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 dependencies = [
     "numpy>=1.24.0",
     "matplotlib>=3.7.0",
-    "pandas>=2.0.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
+    "Pillow>=10.0.0",
 ]
 
 [project.scripts]
@@ -28,3 +28,7 @@ alphagenome-analyze-ism = "scripts.analyze_ism:main"
 alphagenome-visualize-tracks = "scripts.visualize_genome_tracks:main"
 alphagenome-visualize-effects = "scripts.visualize_variant_effects:main"
 alphagenome-generate-dashboard = "scripts.generate_dashboard:main"
+
+[tool.setuptools.packages.find]
+include = ["scripts*"]
+exclude = ["assets*", "docs*", "examples*", "tests*", "ui*"]

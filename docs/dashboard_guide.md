@@ -65,7 +65,7 @@ The dashboard is delivered as a standalone, zero-dependency HTML5 application (`
   4. H3K27ac Track: Active enhancer and promoter histone modifications.
   5. H3K4me3 Track: Transcription start site histone modifications.
 - **Interactivity**:
-  - **Track Zoom Slider**: Adjust visible genomic window from 50% to 250% resolution.
+  - **Track Zoom Slider**: Adjust visible genomic window from 20% to 100% of the loaded coordinate span.
   - **Vertical Track Navigation**: Scroll smoothly through all five tracks using the right-side vertical slider.
   - **View Toggle**: Switch between Overlay mode and Differential Delta ($\text{Alt} - \text{Ref}$) mode.
   - **Crosshair Tracking**: Hovering over the tracks dynamically reports the exact genomic coordinate under the mouse cursor.

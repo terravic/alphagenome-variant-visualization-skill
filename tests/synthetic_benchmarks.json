@@ -2309,7 +2309,7 @@
     "ism": {
       "window_start": 7675128,
       "window_end": 7675168,
-      "ref_sequence": "GCCCCGGCCCTCCCTCGGGGCCTGGGGAGGGGAGCGCCCG",
+      "ref_sequence": "GCCCCGGCCCTCCCTCTCTCGGGCGGTCTGAAAGCGCCCG",
       "position_in_window": 20,
       "ref_base": "G",
       "alt_base": "A",
@@ -3549,7 +3549,7 @@
     "ism": {
       "window_start": 223480,
       "window_end": 223520,
-      "ref_sequence": "CAGCCTGAATCCAGAGATATCTGGGCTGAGCCTGGACCCT",
+      "ref_sequence": "CAGCCTGAATCCAGTAGATATCTGGGCTGAGCCTGGACCC",
       "position_in_window": 20,
       "ref_base": "T",
       "alt_base": "G",
@@ -4802,7 +4802,7 @@
     "ism": {
       "window_start": 5529756,
       "window_end": 5529796,
-      "ref_sequence": "GCTCCGGCATGTGCAAGGCCGGCTTCGCGGGCGACGATGC",
+      "ref_sequence": "GCTCCGGCATGTGCAAGGCTCGCGGTCGCGGGCGACGATG",
       "position_in_window": 20,
       "ref_base": "C",
       "alt_base": "T",

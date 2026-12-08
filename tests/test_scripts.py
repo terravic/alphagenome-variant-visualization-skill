@@ -5,34 +5,64 @@ Automated Test Suite for AlphaGenome Variant Visualization Skill
 Run locally after installation to verify all skill components:
     python3 tests/test_scripts.py
 or:
-    python3 -m unittest discover -s tests -p "test_*.py"
+    PYTHONDONTWRITEBYTECODE=1 pytest
 """
 
 import json
 import os
+from pathlib import Path
+import re
+import subprocess
 import sys
+import tempfile
 import unittest
+import warnings
 
-# Ensure project root is in python path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.lookup_gene_info import lookup_by_symbol, lookup_by_coordinate, parse_coordinate_string
-from scripts.resolve_ontology_terms import resolve_term, search_all_terms
-from scripts.interpret_splicing import analyze_splicing_event
 from scripts.analyze_ism import evaluate_ism, scan_motifs_in_sequence
+from scripts.generate_dashboard import build_dashboard, load_template
+from scripts.generate_workflow_diagram import _load_font
+from scripts.interpret_splicing import analyze_splicing_event
+from scripts.lookup_gene_info import (
+    lookup_by_coordinate,
+    lookup_by_symbol,
+    parse_coordinate_string,
+)
+from scripts.resolve_ontology_terms import resolve_term, search_all_terms
 from scripts.visualize_genome_tracks import generate_static_plot
 from scripts.visualize_variant_effects import generate_tissue_radar_plot
-from scripts.generate_dashboard import build_dashboard
+
+
+def _run_cli(script_name: str, args: list[str], cwd: str | None = None, env: dict[str, str] | None = None):
+    """Run a CLI script in an isolated subprocess without writing .pyc files."""
+    script_path = str(REPO_ROOT / "scripts" / script_name)
+    proc_env = os.environ.copy()
+    proc_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if env:
+        proc_env.update(env)
+    return subprocess.run(
+        [sys.executable, "-B", script_path, *args],
+        cwd=cwd or str(REPO_ROOT),
+        env=proc_env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
 
 
 class TestAlphaGenomeSkill(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open("tests/synthetic_benchmarks.json", "r", encoding="utf-8") as f:
+        with open(REPO_ROOT / "tests" / "synthetic_benchmarks.json", "r", encoding="utf-8") as f:
             cls.benchmarks = json.load(f)
 
-        with open("examples/sample_variant_upload.json", "r", encoding="utf-8") as f:
+        with open(REPO_ROOT / "examples" / "sample_variant_upload.json", "r", encoding="utf-8") as f:
             cls.sample_upload = json.load(f)
 
     def test_lookup_gene_info_symbol(self):
@@ -51,20 +81,32 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         hbb = lookup_by_symbol("HBB")
         self.assertIsNotNone(hbb)
         self.assertEqual(hbb["chromosome"], "chr11")
+        self.assertIsNone(lookup_by_symbol("   "))
 
     def test_lookup_gene_info_coordinates(self):
-        """Test genomic coordinate parsing and range lookup."""
+        """Test genomic coordinate parsing, case normalization, and range lookup."""
         coord = parse_coordinate_string("chr21:46126238")
-        self.assertIsNotNone(coord)
-        self.assertEqual(coord[0], "chr21")
-        self.assertEqual(coord[1], 46126238)
+        self.assertEqual(coord, ("chr21", 46126238, 46126238))
 
-        # Nearby gene search
-        hits = lookup_by_coordinate("chr21", 46126238)
+        # Uppercase prefix, missing prefix, whitespace, and interval ranges
+        self.assertEqual(parse_coordinate_string("CHR21:46126238"), ("chr21", 46126238, 46126238))
+        self.assertEqual(parse_coordinate_string("  17:7675148  "), ("chr17", 7675148, 7675148))
+        self.assertEqual(parse_coordinate_string("chr21:46126000-46127000"), ("chr21", 46126000, 46127000))
+
+        # Invalid coordinates: inverted range, zero start, invalid chromosome
+        self.assertIsNone(parse_coordinate_string("chr21:46126238-46126000"))
+        self.assertIsNone(parse_coordinate_string("chr21:0"))
+        self.assertIsNone(parse_coordinate_string("chr99:100"))
+
+        # Case-insensitive chromosome lookup and interval overlap
+        hits = lookup_by_coordinate("CHR21", 46126238)
         self.assertTrue(any(g["gene_symbol"] == "COL6A2" for g in hits))
 
+        range_hits = lookup_by_coordinate("chr21", 46000000, 46100000)
+        self.assertTrue(any(g["gene_symbol"] == "COL6A2" for g in range_hits))
+
     def test_resolve_ontology_terms(self):
-        """Test ontology resolution for biosamples and cell types."""
+        """Test ontology resolution including empty/short/false-positive guards."""
         res_muscle = resolve_term("skeletal muscle")
         self.assertIsNotNone(res_muscle)
         self.assertEqual(res_muscle["curie"], "UBERON:0001134")
@@ -80,22 +122,25 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertEqual(res_erythroblast["curie"], "CL:0000765")
         self.assertEqual(res_erythroblast["lineage"], "Hematopoietic")
 
-        # CURIE direct lookup
         res_curie = resolve_term("UBERON:0002084")
         self.assertIsNotNone(res_curie)
         self.assertEqual(res_curie["preferred_name"], "Heart Left Ventricle")
+
+        # Regression: empty, whitespace, single-char, and non-matching compound queries must not match
+        for invalid in ("", "   ", "a", "my", "no_muscle_tissue"):
+            self.assertIsNone(resolve_term(invalid), f"Expected None for query {invalid!r}")
+        self.assertEqual(search_all_terms("   "), [])
 
     def test_interpret_splicing(self):
         """Test quantitative splicing analysis on synthetic cases."""
         col6a2_splicing = self.benchmarks["syn_COL6A2_skip"]["splicing"]
         report = analyze_splicing_event(col6a2_splicing)
-        
+
         self.assertEqual(report["gene"], "COL6A2")
         self.assertEqual(report["classification"], "High-Impact Aberrant Splicing")
         self.assertTrue(report["nmd_predicted"])
         self.assertLess(report["delta_psi"], -0.5)
 
-        # Test benign control
         actb_splicing = self.benchmarks["syn_ACTB_control"]["splicing"]
         actb_report = analyze_splicing_event(actb_splicing)
         self.assertEqual(actb_report["classification"], "Intact / Neutral Splicing")
@@ -103,32 +148,77 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertEqual(actb_report["delta_psi"], 0.0)
 
     def test_analyze_ism(self):
-        """Test in-silico mutagenesis sequence analysis and motif detection."""
-        # COL6A2 splice donor ablation
+        """Test ISM motif detection, bounds checks, case normalization, and strand scanning."""
         seq_col6a2 = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG"
-        ism_report = evaluate_ism(seq_col6a2, 18, "G", "C")
-        
+        ism_report = evaluate_ism(seq_col6a2, 18, "g", "c")
+
         self.assertEqual(ism_report["ref_base"], "G")
         self.assertEqual(ism_report["alt_base"], "C")
+        self.assertEqual(ism_report["substitution_scores"]["G"], 0.0)
         self.assertGreater(len(ism_report["matrix_4x4"]), 0)
         self.assertIn("C", ism_report["substitution_scores"])
+        self.assertGreater(len(ism_report["motifs_disrupted"]), 0)
 
-        # Motif scanning
-        tf_hits = scan_motifs_in_sequence("CCCTCGGGGCCT")
-        self.assertTrue(any(h["motif_id"] == "CTCF" for h in tf_hits))
+        # Bounds & allele validation must fail closed
+        with self.assertRaises(ValueError):
+            evaluate_ism(seq_col6a2, -1, "G", "C")
+        with self.assertRaises(ValueError):
+            evaluate_ism(seq_col6a2, len(seq_col6a2), "G", "C")
+        with self.assertRaises(ValueError):
+            evaluate_ism(seq_col6a2, 18, "X", "C")
+
+        # Gain-of-function variant produces positive substitution_scores for alt_base
+        hba2_ism = self.benchmarks["syn_HBA2_enhancer"]["ism"]
+        gof_report = evaluate_ism(
+            hba2_ism["ref_sequence"],
+            hba2_ism["position_in_window"],
+            hba2_ism["ref_base"],
+            hba2_ism["alt_base"],
+        )
+        self.assertGreater(len(gof_report["motifs_created"]), 0)
+        self.assertGreater(gof_report["substitution_scores"][hba2_ism["alt_base"]], 0.0)
+
+        # Bidirectional motif scanning detects forward (+) and reverse-complement (-) hits
+        tf_hits_fwd = {h["motif_id"]: h for h in scan_motifs_in_sequence("CCCTCGGGGCCT")}
+        self.assertEqual(tf_hits_fwd["CTCF"]["strand"], "+")
+        tf_hits_rev = {h["motif_id"]: h for h in scan_motifs_in_sequence("AAAGAGGGAAAA")}
+        self.assertEqual(tf_hits_rev["CTCF"]["strand"], "-")
+        self.assertGreater(tf_hits_rev["CTCF"]["max_score"], 15.0)
+
+    def test_fixture_ism_sequence_alignment(self):
+        """Ensure every benchmark and sample upload fixture aligns ref_sequence[pos] with ref_base."""
+        all_cases = dict(self.benchmarks)
+        all_cases[self.sample_upload["case_id"]] = self.sample_upload
+        for case_id, payload in all_cases.items():
+            ism = payload["ism"]
+            seq = ism["ref_sequence"]
+            pos = ism["position_in_window"]
+            self.assertEqual(len(seq), 40, f"{case_id} ref_sequence length != 40")
+            self.assertEqual(
+                seq[pos],
+                ism["ref_base"],
+                f"{case_id} mismatch: ref_sequence[{pos}]={seq[pos]!r} != ref_base={ism['ref_base']!r}",
+            )
 
     def test_visualize_tracks_and_radar(self):
-        """Test static plot figure generation."""
-        os.makedirs("tests/scratch", exist_ok=True)
-        track_img = "tests/scratch/test_track_plot.png"
-        tracks_data = self.benchmarks["syn_TP53_promoter"]["tracks"]
-        generate_static_plot(tracks_data, track_img, "TP53 Test Tracks")
-        self.assertTrue(os.path.exists(track_img))
+        """Test static plot figure generation in isolated temp directory and empty-input errors."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            track_img = os.path.join(tmpdir, "test_track_plot.png")
+            tracks_data = self.benchmarks["syn_TP53_promoter"]["tracks"]
+            generate_static_plot(tracks_data, track_img, "TP53 Test Tracks")
+            self.assertTrue(os.path.exists(track_img))
+            self.assertGreater(os.path.getsize(track_img), 0)
 
-        radar_img = "tests/scratch/test_radar_plot.png"
-        tissue_data = self.benchmarks["syn_TP53_promoter"]["tissue_sensitivity"]
-        generate_tissue_radar_plot(tissue_data, radar_img, "TP53 Lineage Radar")
-        self.assertTrue(os.path.exists(radar_img))
+            radar_img = os.path.join(tmpdir, "test_radar_plot.png")
+            tissue_data = self.benchmarks["syn_TP53_promoter"]["tissue_sensitivity"]
+            generate_tissue_radar_plot(tissue_data, radar_img, "TP53 Lineage Radar")
+            self.assertTrue(os.path.exists(radar_img))
+            self.assertGreater(os.path.getsize(radar_img), 0)
+
+            with self.assertRaises(ValueError):
+                generate_static_plot({"coordinates": []}, os.path.join(tmpdir, "empty.png"))
+            with self.assertRaises(ValueError):
+                generate_tissue_radar_plot([], os.path.join(tmpdir, "empty_radar.png"))
 
     def test_dashboard_generation_multicase(self):
         """Test full HTML interactive dashboard compilation from multi-case benchmarks."""
@@ -138,8 +228,8 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertIn("syn_TP53_promoter", html_out)
         self.assertIn("syn_HBA2_enhancer", html_out)
         self.assertIn("syn_ACTB_control", html_out)
-        self.assertIn("<canvas id=\"canvas3D\"", html_out)
-        self.assertIn("<canvas id=\"tracksCanvas\"", html_out)
+        self.assertIn('<canvas id="canvas3D"', html_out)
+        self.assertIn('<canvas id="tracksCanvas"', html_out)
 
     def test_dashboard_generation_custom_upload(self):
         """Test HTML dashboard compilation from external standalone custom upload payload."""
@@ -147,14 +237,64 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertIn("AlphaGenome Variant Visualization", html_out)
         self.assertIn("upload_HBB_cryptic_pseudoexon", html_out)
         self.assertIn("HBB", html_out)
-        self.assertIn("chr11:5226780:A>G", html_out)
-        self.assertIn("<canvas id=\"canvas3D\"", html_out)
+        match = re.search(
+            r'<script id="benchmarkDataStore" type="application/json">\s*(.*?)\s*</script>',
+            html_out,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        embedded = json.loads(match.group(1))
+        self.assertEqual(embedded["upload_HBB_cryptic_pseudoexon"]["variant_id"], "chr11:5226780:A>G")
+        self.assertIn('<canvas id="canvas3D"', html_out)
+
+    def test_dashboard_security_and_fail_closed(self):
+        """Test script-tag breakout escaping, JS injection prevention, and fail-closed validation."""
+        evil_payload = {
+            "case_id": 'evil"; alert(1); //',
+            "gene_symbol": "</script><script>alert(2)</script>",
+            "line_sep": "a\u2028b\u2029c",
+        }
+        html_out = build_dashboard(evil_payload)
+        self.assertNotIn("</script><script>alert(2)</script>", html_out)
+        self.assertIn("\\u003c/script\\u003e\\u003cscript\\u003ealert(2)\\u003c/script\\u003e", html_out)
+        self.assertIn('let currentCaseKey = "evil\\"; alert(1); //";', html_out)
+        self.assertNotIn('let currentCaseKey = "evil"; alert(1); //";', html_out)
+        self.assertNotIn("\u2028", html_out)
+        self.assertNotIn("\u2029", html_out)
+
+        # Fail closed on missing/empty template, invalid case, empty/non-dict payload
+        with self.assertRaises(FileNotFoundError):
+            load_template("/nonexistent/path/template.html")
+        with self.assertRaises(FileNotFoundError):
+            load_template("")
+        with self.assertRaises(ValueError):
+            build_dashboard(self.benchmarks, default_case="NONEXISTENT_CASE")
+        with self.assertRaises(ValueError):
+            build_dashboard(self.sample_upload, default_case="WRONG_CASE")
+        with self.assertRaises(ValueError):
+            build_dashboard({})
+        with self.assertRaises(ValueError):
+            build_dashboard([])  # type: ignore[arg-type]
+
+    def test_ui_template_xss_and_correctness_guards(self):
+        """Verify dashboard_template.html contains DOM XSS escaping and UI bug fixes."""
+        tpl = (REPO_ROOT / "ui" / "dashboard_template.html").read_text(encoding="utf-8")
+        self.assertIn("function escapeHtml(value)", tpl)
+        for badge_cls in (".badge-purple", ".badge-coral", ".badge-gold", ".badge-benign"):
+            self.assertIn(badge_cls, tpl)
+        self.assertIn("data[i].ref_level ?? 50", tpl)
+        self.assertIn("data[i].alt_level ?? 50", tpl)
+        self.assertNotIn("data[i].ref_level || 50", tpl)
+        self.assertNotIn('ctx.fillStyle = "var(--accent-blue)"', tpl)
+        self.assertNotIn("Genomic Position: chr${activeCase.chromosome", tpl)
+        self.assertIn("Array.isArray(uploaded)", tpl)
+        self.assertIn('e.target.value = "";', tpl)
+        self.assertIn("Math.abs(quantileVal)", tpl)
 
     def test_sample_variant_upload_payload_completeness(self):
         """Verify that the fifth sample upload JSON contains all required data for all 6 UI panels."""
         upload_data = self.sample_upload
-        
-        # Verify Identity Card fields
+
         self.assertEqual(upload_data["case_id"], "upload_HBB_cryptic_pseudoexon")
         self.assertEqual(upload_data["variant_id"], "chr11:5226780:A>G")
         self.assertEqual(upload_data["gene_symbol"], "HBB")
@@ -163,36 +303,148 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertLessEqual(upload_data["severity_score"], 100)
         self.assertGreater(len(upload_data["quick_findings"]), 0)
 
-        # Verify Panel 3 (Tracks)
         tracks = upload_data["tracks"]
-        self.assertIn("coordinates", tracks)
-        self.assertIn("rna_seq", tracks)
-        self.assertIn("dnase", tracks)
-        self.assertIn("h3k27ac", tracks)
-        self.assertIn("h3k4me3", tracks)
+        for key in ("coordinates", "rna_seq", "dnase", "h3k27ac", "h3k4me3"):
+            self.assertIn(key, tracks)
         self.assertEqual(len(tracks["coordinates"]), len(tracks["rna_seq"]["ref"]))
         self.assertEqual(len(tracks["coordinates"]), len(tracks["rna_seq"]["alt"]))
 
-        # Verify Panel 4 (Splicing)
         splicing = upload_data["splicing"]
         self.assertIn("delta_psi", splicing)
         self.assertIn("canonical_junctions", splicing)
         self.assertIn("aberrant_junctions", splicing)
         self.assertGreater(len(splicing["aberrant_junctions"]), 0)
 
-        # Verify Panel 5 (In-Silico Mutagenesis)
         ism = upload_data["ism"]
         self.assertIn("ref_sequence", ism)
         self.assertEqual(len(ism["ref_sequence"]), 40)
         self.assertIn("matrix_4x4", ism)
         self.assertIn("motifs_created", ism)
 
-        # Verify Panel 2 (Tissue Sensitivity & Discovery Hits)
         self.assertGreaterEqual(len(upload_data["tissue_sensitivity"]), 6)
         self.assertGreaterEqual(len(upload_data["discovery_hits"]), 5)
-
-        # Verify Panel 6 (Causal Cascade Flow)
         self.assertGreaterEqual(len(upload_data["causal_flow"]), 4)
+
+    def test_cli_cwd_independence(self):
+        """All 5 benchmark-consuming CLIs must succeed when invoked outside the repo root."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            res_splice = _run_cli("interpret_splicing.py", ["--benchmark", "syn_COL6A2_skip"], cwd=tmpdir)
+            self.assertEqual(res_splice.returncode, 0, res_splice.stderr)
+
+            res_ism = _run_cli("analyze_ism.py", ["--benchmark", "syn_COL6A2_skip"], cwd=tmpdir)
+            self.assertEqual(res_ism.returncode, 0, res_ism.stderr)
+
+            res_tracks = _run_cli("visualize_genome_tracks.py", ["--benchmark", "syn_COL6A2_skip"], cwd=tmpdir)
+            self.assertEqual(res_tracks.returncode, 0, res_tracks.stderr)
+
+            res_effects = _run_cli("visualize_variant_effects.py", ["--benchmark", "syn_COL6A2_skip"], cwd=tmpdir)
+            self.assertEqual(res_effects.returncode, 0, res_effects.stderr)
+
+            out_html = os.path.join(tmpdir, "out.html")
+            res_dash = _run_cli("generate_dashboard.py", ["--case", "syn_COL6A2_skip", "--output", out_html], cwd=tmpdir)
+            self.assertEqual(res_dash.returncode, 0, res_dash.stderr)
+            self.assertTrue(os.path.isfile(out_html))
+
+    def test_cli_fail_closed_flags_and_shapes(self):
+        """Empty flags, conflicting flags, unknown benchmarks, and malformed JSON fail closed."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            list_json = os.path.join(tmpdir, "list.json")
+            with open(list_json, "w", encoding="utf-8") as f:
+                json.dump([], f)
+
+            empty_tracks_json = os.path.join(tmpdir, "empty_tracks.json")
+            with open(empty_tracks_json, "w", encoding="utf-8") as f:
+                json.dump({"coordinates": []}, f)
+
+            null_delta_json = os.path.join(tmpdir, "null_delta.json")
+            with open(null_delta_json, "w", encoding="utf-8") as f:
+                json.dump(
+                    {"tissue_sensitivity": [{"lineage": "Hepatic", "ref_level": 0, "alt_level": 10, "sensitivity_delta": None}]},
+                    f,
+                )
+
+            failing_invocations = [
+                ("lookup_gene_info.py", ["--gene", ""]),
+                ("lookup_gene_info.py", ["--gene", "COL6A2", "--output", ""]),
+                ("lookup_gene_info.py", ["--gene", "COL6A2", "--coord", "chr21:46126238"]),
+                ("lookup_gene_info.py", ["--coord", "chr99:999999"]),
+                ("resolve_ontology_terms.py", ["--term", ""]),
+                ("resolve_ontology_terms.py", ["--term", "liver", "--curie", "UBERON:0002107"]),
+                ("interpret_splicing.py", ["--input", ""]),
+                ("interpret_splicing.py", ["--input", list_json]),
+                ("interpret_splicing.py", ["--benchmark", "syn_COL6A2_skip", "--input", list_json]),
+                ("analyze_ism.py", ["--seq", ""]),
+                ("analyze_ism.py", ["--seq", "ACGT", "--pos", "-1"]),
+                ("visualize_genome_tracks.py", ["--input", list_json]),
+                ("visualize_genome_tracks.py", ["--input", empty_tracks_json]),
+                ("visualize_variant_effects.py", ["--benchmark", "NONEXISTENT_CASE"]),
+                ("visualize_variant_effects.py", ["--input", list_json, "--output-radar", os.path.join(tmpdir, "r.png")]),
+                ("generate_dashboard.py", ["--template", "/nonexistent/tpl.html", "--output", os.path.join(tmpdir, "d.html")]),
+                ("generate_dashboard.py", ["--case", "NONEXISTENT_CASE", "--output", os.path.join(tmpdir, "d.html")]),
+                ("generate_dashboard.py", ["--input", list_json, "--output", os.path.join(tmpdir, "d.html")]),
+            ]
+            for script, cli_args in failing_invocations:
+                res = _run_cli(script, cli_args, cwd=tmpdir)
+                self.assertNotEqual(res.returncode, 0, f"{script} {cli_args} unexpectedly exited 0")
+
+            # Missing/null sensitivity_delta prints N/A cleanly without TypeError
+            res_null = _run_cli("visualize_variant_effects.py", ["--input", null_delta_json], cwd=tmpdir)
+            self.assertEqual(res_null.returncode, 0, res_null.stderr)
+            self.assertIn("Delta=N/A", res_null.stdout)
+
+    def test_cli_utf8_and_cp1252_stdio(self):
+        """CLIs handle UTF-8 JSON inputs and non-ASCII stdout cleanly under LC_ALL=C and cp1252."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            uni_json = os.path.join(tmpdir, "unicode_splicing.json")
+            with open(uni_json, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "gene": "COL6A2 (ΔΨ)",
+                        "psi_ref": 0.98,
+                        "psi_alt": 0.02,
+                        "canonical_junctions": [{"name": "Exon 2 → Exon 3", "k_ref": 100.0, "k_alt": 2.0}],
+                        "aberrant_junctions": [
+                            {"name": "Exon 2 → Exon 4", "k_ref": 1.0, "k_alt": 95.0, "type": "Exon Skipping"}
+                        ],
+                    },
+                    f,
+                    ensure_ascii=False,
+                )
+
+            res = _run_cli(
+                "interpret_splicing.py",
+                ["--input", uni_json, "--ascii"],
+                cwd=tmpdir,
+                env={"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"},
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("COL6A2", res.stdout)
+
+    def test_workflow_diagram_font_fallback(self):
+        """Font loader falls back to default Pillow font when OS font paths do not exist."""
+        font = _load_font(["/nonexistent/font1.ttf", "/nonexistent/font2.ttf"], 14)
+        self.assertIsNotNone(font)
+
+    def test_setuptools_metadata_build(self):
+        """pyproject.toml builds wheel metadata cleanly without flat-layout or deprecation errors."""
+        import setuptools.build_meta as build_meta
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(REPO_ROOT)
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    dist_info = build_meta.prepare_metadata_for_build_wheel(tmpdir)
+                self.assertTrue(dist_info.endswith(".dist-info"))
+                dep_warnings = [
+                    str(w.message)
+                    for w in caught
+                    if "SetuptoolsDeprecationWarning" in w.category.__name__
+                ]
+                self.assertEqual(dep_warnings, [], f"Unexpected setuptools deprecation warnings: {dep_warnings}")
+            finally:
+                os.chdir(prev_cwd)
 
 
 if __name__ == "__main__":

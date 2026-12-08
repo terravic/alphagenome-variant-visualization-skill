@@ -1051,7 +1051,7 @@
   "ism": {
     "window_start": 5226760,
     "window_end": 5226800,
-    "ref_sequence": "ATCTTAGTTAGATAAATAGTAAGTAGTTTTTGGTCTATTT",
+    "ref_sequence": "ATCTTAGTTAGATAAAAGATAAGTAGTTTTTGGTCTATTT",
     "position_in_window": 18,
     "ref_base": "A",
     "alt_base": "G",
@@ -1106,22 +1106,22 @@
     "matrix_4x4": [
       {
         "pos": -2,
-        "ref": "T",
+        "ref": "A",
         "scores": {
-          "A": -0.2,
+          "A": 0.0,
           "C": -0.1,
           "G": 0.1,
-          "T": 0.0
+          "T": -0.2
         }
       },
       {
         "pos": -1,
-        "ref": "A",
+        "ref": "G",
         "scores": {
-          "A": 0.0,
+          "A": -0.2,
           "C": -0.3,
-          "G": 0.4,
-          "T": -0.2
+          "G": 0.0,
+          "T": -0.25
         }
       },
       {
@@ -1136,22 +1136,22 @@
       },
       {
         "pos": 1,
-        "ref": "G",
+        "ref": "T",
         "scores": {
           "A": -0.85,
           "C": -0.9,
-          "G": 0.0,
-          "T": -0.8
+          "G": -0.8,
+          "T": 0.0
         }
       },
       {
         "pos": 2,
-        "ref": "T",
+        "ref": "A",
         "scores": {
-          "A": -0.9,
+          "A": 0.0,
           "C": -0.85,
           "G": -0.88,
-          "T": 0.0
+          "T": -0.9
         }
       }
     ],

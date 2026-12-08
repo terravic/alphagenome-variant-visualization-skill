@@ -9,8 +9,19 @@ consequences such as nonsense-mediated decay (NMD) and frameshifts.
 
 import argparse
 import json
+from pathlib import Path
 import sys
 from typing import Any, Dict, List, Optional
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_BENCHMARKS_PATH = REPO_ROOT / "tests" / "synthetic_benchmarks.json"
+
+
+def _configure_stdio() -> None:
+    """Ensure stdout/stderr never fail on non-ASCII characters under legacy locales."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def analyze_splicing_event(
@@ -133,35 +144,57 @@ def render_ascii_summary(report: Dict[str, Any]) -> str:
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description="Interpret RNA-seq splicing consequences, PSI shifts, and cryptic junctions."
     )
-    parser.add_argument("--benchmark", type=str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
-    parser.add_argument("--input", type=str, help="Path to input JSON file containing splicing data")
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument("--benchmark", type=str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
+    source_group.add_argument("--input", type=str, help="Path to input JSON file containing splicing data")
     parser.add_argument("--output", type=str, help="Path to write JSON output report")
     parser.add_argument("--ascii", action="store_true", help="Print ASCII formatted table to stdout")
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentation")
 
     args = parser.parse_args()
 
+    if args.benchmark is not None and not args.benchmark.strip():
+        parser.error("--benchmark cannot be empty.")
+    if args.input is not None and not args.input.strip():
+        parser.error("--input cannot be empty.")
+    if args.output is not None and not args.output.strip():
+        parser.error("--output cannot be empty.")
+
     splicing_payload = None
 
-    if args.benchmark:
+    if args.benchmark is not None:
         try:
-            with open("tests/synthetic_benchmarks.json") as f:
+            with open(DEFAULT_BENCHMARKS_PATH, "r", encoding="utf-8") as f:
                 benchmarks = json.load(f)
             if args.benchmark in benchmarks:
                 splicing_payload = benchmarks[args.benchmark]["splicing"]
             else:
-                print(f"Error: Benchmark '{args.benchmark}' not found in tests/synthetic_benchmarks.json", file=sys.stderr)
+                print(
+                    f"Error: Benchmark '{args.benchmark}' not found in {DEFAULT_BENCHMARKS_PATH}.",
+                    file=sys.stderr,
+                )
                 sys.exit(1)
         except Exception as e:
             print(f"Error loading synthetic benchmarks: {e}", file=sys.stderr)
             sys.exit(1)
-    elif args.input:
-        with open(args.input) as f:
-            raw_data = json.load(f)
-            splicing_payload = raw_data.get("splicing", raw_data)
+    elif args.input is not None:
+        try:
+            with open(args.input, "r", encoding="utf-8") as f:
+                raw_data = json.load(f)
+        except (FileNotFoundError, OSError, json.JSONDecodeError) as e:
+            print(f"Error reading input JSON '{args.input}': {e}", file=sys.stderr)
+            sys.exit(1)
+        if not isinstance(raw_data, dict):
+            print("Error: Input JSON must be a JSON object.", file=sys.stderr)
+            sys.exit(1)
+        splicing_payload = raw_data.get("splicing", raw_data)
+        if not isinstance(splicing_payload, dict):
+            print("Error: 'splicing' field must be a JSON object.", file=sys.stderr)
+            sys.exit(1)
     else:
         # Default test payload if no args provided
         splicing_payload = {
@@ -188,8 +221,8 @@ def main():
 
     json_str = json.dumps(report, indent=2 if args.pretty or not args.ascii else None)
 
-    if args.output:
-        with open(args.output, "w") as f:
+    if args.output is not None:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(json_str + "\n")
         print(f"Report saved to {args.output}")
     elif not args.ascii:

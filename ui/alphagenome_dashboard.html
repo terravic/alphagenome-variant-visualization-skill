@@ -210,6 +210,10 @@
     .badge-severe { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
     .badge-gain { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
     .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); border: 1px solid var(--border-color); }
+    .badge-purple { background: rgba(168, 85, 247, 0.15); color: var(--accent-purple); border: 1px solid var(--accent-purple); }
+    .badge-coral { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
+    .badge-gold { background: rgba(251, 191, 36, 0.15); color: var(--accent-gold); border: 1px solid var(--accent-gold); }
+    .badge-benign { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
 
     /* Gauge */
     .gauge-wrapper {
@@ -772,9 +776,9 @@
 {
   "syn_COL6A2_skip": {
     "case_id": "syn_COL6A2_skip",
-    "variant_id": "chr21:46126238:G>C",
+    "variant_id": "chr21:46126238:G\u003eC",
     "rs_id": "rs886042101_syn",
-    "hgvs": "NC_000021.9:g.46126238G>C (NM_001849.4:c.570+1G>C)",
+    "hgvs": "NC_000021.9:g.46126238G\u003eC (NM_001849.4:c.570+1G\u003eC)",
     "chromosome": "chr21",
     "position": 46126238,
     "ref": "G",
@@ -1766,7 +1770,7 @@
       "psi_alt": 0.02,
       "canonical_junctions": [
         {
-          "name": "Exon 2 -> Exon 3",
+          "name": "Exon 2 -\u003e Exon 3",
           "donor": 46125950,
           "acceptor": 46126120,
           "k_ref": 140.2,
@@ -1775,7 +1779,7 @@
           "status": "Loss"
         },
         {
-          "name": "Exon 3 -> Exon 4",
+          "name": "Exon 3 -\u003e Exon 4",
           "donor": 46126238,
           "acceptor": 46127800,
           "k_ref": 142.5,
@@ -1786,7 +1790,7 @@
       ],
       "aberrant_junctions": [
         {
-          "name": "Exon 2 -> Exon 4 (Skipping)",
+          "name": "Exon 2 -\u003e Exon 4 (Skipping)",
           "donor": 46125950,
           "acceptor": 46127800,
           "k_ref": 1.2,
@@ -2046,7 +2050,7 @@
       {
         "step": 1,
         "stage": "Variant Locus",
-        "description": "chr21:46126238 G>C at COL6A2 Exon 3 canonical 5' splice donor (+1 position)."
+        "description": "chr21:46126238 G\u003eC at COL6A2 Exon 3 canonical 5' splice donor (+1 position)."
       },
       {
         "step": 2,
@@ -2072,9 +2076,9 @@
   },
   "syn_TP53_promoter": {
     "case_id": "syn_TP53_promoter",
-    "variant_id": "chr17:7675148:G>A",
+    "variant_id": "chr17:7675148:G\u003eA",
     "rs_id": "rs995810234_syn",
-    "hgvs": "NC_000017.11:g.7675148G>A (NM_000546.6:c.-85G>A)",
+    "hgvs": "NC_000017.11:g.7675148G\u003eA (NM_000546.6:c.-85G\u003eA)",
     "chromosome": "chr17",
     "position": 7675148,
     "ref": "G",
@@ -3056,7 +3060,7 @@
       "psi_alt": 0.99,
       "canonical_junctions": [
         {
-          "name": "Exon 1 -> Exon 2",
+          "name": "Exon 1 -\u003e Exon 2",
           "donor": 7675000,
           "acceptor": 7674650,
           "k_ref": 98.4,
@@ -3065,7 +3069,7 @@
           "status": "Expression Down"
         },
         {
-          "name": "Exon 2 -> Exon 3",
+          "name": "Exon 2 -\u003e Exon 3",
           "donor": 7674500,
           "acceptor": 7674250,
           "k_ref": 96.1,
@@ -3080,7 +3084,7 @@
     "ism": {
       "window_start": 7675128,
       "window_end": 7675168,
-      "ref_sequence": "GCCCCGGCCCTCCCTCGGGGCCTGGGGAGGGGAGCGCCCG",
+      "ref_sequence": "GCCCCGGCCCTCCCTCTCTCGGGCGGTCTGAAAGCGCCCG",
       "position_in_window": 20,
       "ref_base": "G",
       "alt_base": "A",
@@ -3300,7 +3304,7 @@
       {
         "step": 1,
         "stage": "Variant Locus",
-        "description": "chr17:7675148 G>A located -85bp upstream of TP53 transcription start site."
+        "description": "chr17:7675148 G\u003eA located -85bp upstream of TP53 transcription start site."
       },
       {
         "step": 2,
@@ -3326,9 +3330,9 @@
   },
   "syn_HBA2_enhancer": {
     "case_id": "syn_HBA2_enhancer",
-    "variant_id": "chr16:223500:T>G",
+    "variant_id": "chr16:223500:T\u003eG",
     "rs_id": "rs774129033_syn",
-    "hgvs": "NC_000016.10:g.223500T>G",
+    "hgvs": "NC_000016.10:g.223500T\u003eG",
     "chromosome": "chr16",
     "position": 223500,
     "ref": "T",
@@ -4305,7 +4309,7 @@
       "psi_alt": 0.99,
       "canonical_junctions": [
         {
-          "name": "Exon 1 -> Exon 2",
+          "name": "Exon 1 -\u003e Exon 2",
           "donor": 226900,
           "acceptor": 227200,
           "k_ref": 40.0,
@@ -4320,7 +4324,7 @@
     "ism": {
       "window_start": 223480,
       "window_end": 223520,
-      "ref_sequence": "CAGCCTGAATCCAGAGATATCTGGGCTGAGCCTGGACCCT",
+      "ref_sequence": "CAGCCTGAATCCAGTAGATATCTGGGCTGAGCCTGGACCC",
       "position_in_window": 20,
       "ref_base": "T",
       "alt_base": "G",
@@ -4540,7 +4544,7 @@
       {
         "step": 1,
         "stage": "Variant Locus",
-        "description": "chr16:223500 T>G located in intergenic regulatory region +24kb from HBA2 promoter."
+        "description": "chr16:223500 T\u003eG located in intergenic regulatory region +24kb from HBA2 promoter."
       },
       {
         "step": 2,
@@ -4566,9 +4570,9 @@
   },
   "syn_ACTB_control": {
     "case_id": "syn_ACTB_control",
-    "variant_id": "chr7:5529776:C>T",
+    "variant_id": "chr7:5529776:C\u003eT",
     "rs_id": "rs112849204_syn",
-    "hgvs": "NC_000007.14:g.5529776C>T (NM_001101.5:c.360C>T, p.Gly120=)",
+    "hgvs": "NC_000007.14:g.5529776C\u003eT (NM_001101.5:c.360C\u003eT, p.Gly120=)",
     "chromosome": "chr7",
     "position": 5529776,
     "ref": "C",
@@ -5549,7 +5553,7 @@
       "psi_alt": 0.99,
       "canonical_junctions": [
         {
-          "name": "Exon 3 -> Exon 4",
+          "name": "Exon 3 -\u003e Exon 4",
           "donor": 5529400,
           "acceptor": 5529700,
           "k_ref": 160.0,
@@ -5558,7 +5562,7 @@
           "status": "Neutral"
         },
         {
-          "name": "Exon 4 -> Exon 5",
+          "name": "Exon 4 -\u003e Exon 5",
           "donor": 5529900,
           "acceptor": 5530400,
           "k_ref": 158.0,
@@ -5573,7 +5577,7 @@
     "ism": {
       "window_start": 5529756,
       "window_end": 5529796,
-      "ref_sequence": "GCTCCGGCATGTGCAAGGCCGGCTTCGCGGGCGACGATGC",
+      "ref_sequence": "GCTCCGGCATGTGCAAGGCTCGCGGTCGCGGGCGACGATG",
       "position_in_window": 20,
       "ref_base": "C",
       "alt_base": "T",
@@ -5768,7 +5772,7 @@
       {
         "step": 1,
         "stage": "Variant Locus",
-        "description": "chr7:5529776 C>T synonymous variant in ACTB Exon 4."
+        "description": "chr7:5529776 C\u003eT synonymous variant in ACTB Exon 4."
       },
       {
         "step": 2,
@@ -5888,6 +5892,15 @@
     }
   });
 
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   // Custom JSON Upload handling directly from UI
   const uploadJsonBtn = document.getElementById("uploadJsonBtn");
   const jsonFileInput = document.getElementById("jsonFileInput");
@@ -5903,12 +5916,19 @@
     reader.onload = (evt) => {
       try {
         const uploaded = JSON.parse(evt.target.result);
+        if (!uploaded || typeof uploaded !== "object" || Array.isArray(uploaded)) {
+          throw new Error("Expected a JSON object representing a variant case or case map.");
+        }
         if (uploaded.case_id) {
           benchmarkData[uploaded.case_id] = uploaded;
           currentCaseKey = uploaded.case_id;
-        } else if (typeof uploaded === "object") {
+        } else {
+          const keys = Object.keys(uploaded);
+          if (keys.length === 0) {
+            throw new Error("Uploaded JSON object contains no variant cases.");
+          }
           benchmarkData = Object.assign({}, benchmarkData, uploaded);
-          currentCaseKey = Object.keys(uploaded)[0] || currentCaseKey;
+          currentCaseKey = keys[0];
         }
         activeCase = benchmarkData[currentCaseKey] || {};
         populateCaseSelector();
@@ -5918,6 +5938,8 @@
         setTimeout(() => { uploadJsonBtn.textContent = "Load JSON"; }, 2000);
       } catch (err) {
         alert("Error parsing JSON file: " + err.message);
+      } finally {
+        e.target.value = "";
       }
     };
     reader.readAsText(file);
@@ -5966,9 +5988,33 @@
   openDrawerBtn.addEventListener("click", openDrawer);
   closeDrawerBtn.addEventListener("click", closeDrawer);
   drawerOverlay.addEventListener("click", closeDrawer);
-  copyJsonBtn.addEventListener("click", () => {
-    navigator.clipboard.writeText(JSON.stringify(activeCase, null, 2));
-    copyJsonBtn.textContent = "Copied!";
+  copyJsonBtn.addEventListener("click", async () => {
+    const payload = JSON.stringify(activeCase, null, 2);
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(payload);
+        copied = true;
+      } catch (_) {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      const ta = document.createElement("textarea");
+      ta.value = payload;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch (_) {
+        copied = false;
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+    copyJsonBtn.textContent = copied ? "Copied!" : "Copy failed";
     setTimeout(() => { copyJsonBtn.textContent = "Copy JSON"; }, 1500);
   });
 
@@ -6161,10 +6207,10 @@
     if (!textEl) return;
 
     if (selectedSeqOffset === 0) {
-      textEl.innerHTML = `Offset 0 (Variant Locus: Ref [${activeCase.ref || 'REF'}] &rarr; Alt [${activeCase.alt || 'ALT'}])`;
+      textEl.textContent = `Offset 0 (Variant Locus: Ref [${activeCase.ref || "REF"}] \u2192 Alt [${activeCase.alt || "ALT"}])`;
       textEl.style.color = "var(--accent-coral)";
     } else {
-      textEl.innerHTML = `Offset ${selectedSeqOffset > 0 ? "+" : ""}${selectedSeqOffset} (Base [${b}] · ${Math.abs(selectedSeqOffset)}bp ${selectedSeqOffset < 0 ? "upstream" : "downstream"})`;
+      textEl.textContent = `Offset ${selectedSeqOffset > 0 ? "+" : ""}${selectedSeqOffset} (Base [${b}] \u00b7 ${Math.abs(selectedSeqOffset)}bp ${selectedSeqOffset < 0 ? "upstream" : "downstream"})`;
       textEl.style.color = "var(--accent-blue)";
     }
   }
@@ -6190,14 +6236,15 @@
       c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-coral)");
       c.style.cursor = "pointer";
       if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
+      const deltaPrefix = Number(m.delta) > 0 ? "+" : "";
       c.innerHTML = `
         <div class="motif-card-title" style="color:var(--accent-coral); display:flex; justify-content:space-between;">
-          <span>${m.name}</span>
+          <span>${escapeHtml(m.name)}</span>
           <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
         </div>
-        <div>JASPAR: <code>${m.jaspar_id}</code></div>
-        <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
-        <div style="color:var(--accent-coral); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Ablated)</div>
+        <div>JASPAR: <code>${escapeHtml(m.jaspar_id)}</code></div>
+        <div>Ref: <b>${escapeHtml(m.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(m.alt_score)}</b></div>
+        <div style="color:var(--accent-coral); font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(m.delta)} (Ablated)</div>
       `;
       c.addEventListener("click", () => {
         activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
@@ -6215,14 +6262,15 @@
       c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-green)");
       c.style.cursor = "pointer";
       if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
+      const deltaPrefix = Number(m.delta) > 0 ? "+" : "";
       c.innerHTML = `
         <div class="motif-card-title" style="color:var(--accent-green); display:flex; justify-content:space-between;">
-          <span>${m.name}</span>
+          <span>${escapeHtml(m.name)}</span>
           <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
         </div>
-        <div>JASPAR: <code>${m.jaspar_id}</code></div>
-        <div>Ref: <b>${m.ref_score}</b> &rarr; Alt: <b>${m.alt_score}</b></div>
-        <div style="color:var(--accent-green); font-weight:700;">Delta: ${m.delta > 0 ? "+" : ""}${m.delta} (Created)</div>
+        <div>JASPAR: <code>${escapeHtml(m.jaspar_id)}</code></div>
+        <div>Ref: <b>${escapeHtml(m.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(m.alt_score)}</b></div>
+        <div style="color:var(--accent-green); font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(m.delta)} (Created)</div>
       `;
       c.addEventListener("click", () => {
         activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
@@ -6280,13 +6328,14 @@
         tr.style.background = "rgba(244, 63, 94, 0.08)";
       }
 
+      const fmtScore = (val) => (typeof val === "number" && Number.isFinite(val)) ? val.toFixed(2) : "-";
       tr.innerHTML = `
         <td><b>${offset > 0 ? "+" : ""}${offset}</b> ${isSelected ? '◄' : ''}</td>
-        <td><b>${refB}</b></td>
-        <td style="${scores.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.A !== undefined ? scores.A.toFixed(2) : '-'}</td>
-        <td style="${scores.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.C !== undefined ? scores.C.toFixed(2) : '-'}</td>
-        <td style="${scores.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.G !== undefined ? scores.G.toFixed(2) : '-'}</td>
-        <td style="${scores.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${scores.T !== undefined ? scores.T.toFixed(2) : '-'}</td>
+        <td><b>${escapeHtml(refB)}</b></td>
+        <td style="${scores.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.A)}</td>
+        <td style="${scores.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.C)}</td>
+        <td style="${scores.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.G)}</td>
+        <td style="${scores.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.T)}</td>
       `;
       tr.addEventListener("click", () => {
         selectedSeqOffset = offset;
@@ -6362,15 +6411,15 @@
       const meta = layerMetadata[idx % layerMetadata.length];
 
       item.innerHTML = `
-        <div class="step-num" style="${isSelected ? 'background:var(--accent-gold); color:#000;' : ''}">${step.step}</div>
+        <div class="step-num" style="${isSelected ? 'background:var(--accent-gold); color:#000;' : ''}">${escapeHtml(step.step)}</div>
         <div class="step-content">
           <div class="step-stage">
-            <span>${step.stage}</span>
-            <span class="badge ${meta.badgeClass}" style="font-size:0.68rem;">${meta.layer}</span>
+            <span>${escapeHtml(step.stage)}</span>
+            <span class="badge ${meta.badgeClass}" style="font-size:0.68rem;">${escapeHtml(meta.layer)}</span>
           </div>
-          <div style="color:var(--text-muted); font-size:0.8rem; margin-top:2px;">${step.description}</div>
+          <div style="color:var(--text-muted); font-size:0.8rem; margin-top:2px;">${escapeHtml(step.description)}</div>
           <div style="font-size:0.7rem; color:var(--accent-blue); margin-top:4px; font-weight:600;">
-            Linked Evidence: ${meta.targetPanel} · Click to focus
+            Linked Evidence: ${escapeHtml(meta.targetPanel)} · Click to focus
           </div>
         </div>
       `;
@@ -6397,17 +6446,22 @@
     const hits = activeCase.discovery_hits || [];
 
     hits.forEach(hit => {
-      if (filter === "high" && hit.quantile < 0.995) return;
-      if (filter === "splicing" && !hit.modality.toLowerCase().includes("splice")) return;
-      if (filter === "chromatin" && (hit.modality.toLowerCase().includes("splice") || hit.modality.toLowerCase().includes("rna"))) return;
+      const modality = String(hit.modality ?? "");
+      const quantileVal = Number(hit.quantile ?? 0);
+      const absQuantile = Math.abs(quantileVal);
+      if (filter === "high" && absQuantile < 0.995) return;
+      if (filter === "splicing" && !modality.toLowerCase().includes("splice")) return;
+      if (filter === "chromatin" && (modality.toLowerCase().includes("splice") || modality.toLowerCase().includes("rna"))) return;
 
       const tr = document.createElement("tr");
-      const isHigh = hit.quantile >= 0.995;
+      const isHigh = absQuantile >= 0.995;
+      const rawScore = Number(hit.raw_score);
+      const rawScorePrefix = Number.isFinite(rawScore) && rawScore > 0 ? "+" : "";
       tr.innerHTML = `
-        <td><b>${hit.biosample}</b></td>
-        <td><span class="badge ${hit.modality.includes('Splice') ? 'badge-severe' : 'badge-primary'}">${hit.modality}</span></td>
-        <td style="font-family:monospace; font-weight:600;">${hit.raw_score > 0 ? "+" : ""}${hit.raw_score}</td>
-        <td><span class="badge ${isHigh ? 'badge-severe' : 'badge-neutral'}">${(hit.quantile * 100).toFixed(1)}%</span></td>
+        <td><b>${escapeHtml(hit.biosample)}</b></td>
+        <td><span class="badge ${modality.includes('Splice') ? 'badge-severe' : 'badge-primary'}">${escapeHtml(modality)}</span></td>
+        <td style="font-family:monospace; font-weight:600;">${rawScorePrefix}${escapeHtml(hit.raw_score)}</td>
+        <td><span class="badge ${isHigh ? 'badge-severe' : 'badge-neutral'}">${(quantileVal * 100).toFixed(1)}%</span></td>
       `;
       tableBody.appendChild(tr);
     });
@@ -6835,7 +6889,7 @@
     ctx.beginPath();
     for (let i = 0; i < numPoints; i++) {
       const a = i * angleStep - Math.PI / 2;
-      const val = (data[i].ref_level || 50) / 100;
+      const val = (data[i].ref_level ?? 50) / 100;
       const x = cx + val * maxRadius * Math.cos(a);
       const y = cy + val * maxRadius * Math.sin(a);
       if (i === 0) ctx.moveTo(x, y);
@@ -6852,7 +6906,7 @@
     ctx.beginPath();
     for (let i = 0; i < numPoints; i++) {
       const a = i * angleStep - Math.PI / 2;
-      const val = (data[i].alt_level || 50) / 100;
+      const val = (data[i].alt_level ?? 50) / 100;
       const x = cx + val * maxRadius * Math.cos(a);
       const y = cy + val * maxRadius * Math.sin(a);
       if (i === 0) ctx.moveTo(x, y);
@@ -7022,12 +7076,16 @@
 
     if (mx >= paddingLeft && mx <= paddingLeft + plotWidth) {
       const coords = activeCase.tracks?.coordinates || [];
+      if (coords.length === 0) return;
       const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
       const subCoords = coords.slice(0, visibleCount);
+      if (subCoords.length === 0) return;
       const frac = (mx - paddingLeft) / plotWidth;
       const idx = Math.min(subCoords.length - 1, Math.floor(frac * subCoords.length));
       const pos = subCoords[idx];
-      document.getElementById("tracksCoordDisplay").textContent = `Genomic Position: chr${activeCase.chromosome || ""}:${pos} bp`;
+      const chromLabel = String(activeCase.chromosome || "").replace(/^chr/i, "");
+      const chromPrefix = chromLabel ? `chr${chromLabel}:` : "";
+      document.getElementById("tracksCoordDisplay").textContent = `Genomic Position: ${chromPrefix}${pos} bp`;
     }
   });
 
@@ -7122,14 +7180,16 @@
       ];
       allJuncs.forEach(j => {
         const tr = document.createElement("tr");
-        const dk = (j.k_alt - j.k_ref).toFixed(1);
-        const dkStr = j.k_alt >= j.k_ref ? `+${dk}` : `${dk}`;
-        const dkColor = j.isAberrant ? "var(--accent-coral)" : (j.k_alt < j.k_ref ? "var(--accent-gold)" : "var(--accent-blue)");
+        const kRef = Number(j.k_ref ?? 0);
+        const kAlt = Number(j.k_alt ?? 0);
+        const dk = (kAlt - kRef).toFixed(1);
+        const dkStr = kAlt >= kRef ? `+${dk}` : `${dk}`;
+        const dkColor = j.isAberrant ? "var(--accent-coral)" : (kAlt < kRef ? "var(--accent-gold)" : "var(--accent-blue)");
         tr.innerHTML = `
-          <td style="font-weight:600;">${j.name || "Junction"}</td>
-          <td><span class="badge ${j.isAberrant ? 'badge-severe' : 'badge-benign'}" style="font-size:0.7rem;">${j.type}</span></td>
-          <td style="font-family:monospace;">${(j.k_ref || 0).toFixed(1)}</td>
-          <td style="font-family:monospace;">${(j.k_alt || 0).toFixed(1)}</td>
+          <td style="font-weight:600;">${escapeHtml(j.name || "Junction")}</td>
+          <td><span class="badge ${j.isAberrant ? 'badge-severe' : 'badge-benign'}" style="font-size:0.7rem;">${escapeHtml(j.type)}</span></td>
+          <td style="font-family:monospace;">${kRef.toFixed(1)}</td>
+          <td style="font-family:monospace;">${kAlt.toFixed(1)}</td>
           <td style="font-family:monospace; color:${dkColor}; font-weight:700;">${dkStr}</td>
         `;
         tableBody.appendChild(tr);
@@ -7216,7 +7276,7 @@
         ctx.fillText(isAltState ? `Alt:${activeCase.alt || 'MUT'}` : `Ref:${activeCase.ref || 'REF'}`, cx, h - 6);
         ctx.font = "bold 14px monospace";
       } else if (isSelected) {
-        ctx.fillStyle = "var(--accent-blue)";
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent-blue").trim() || "#38bdf8";
         ctx.font = "bold 8px monospace";
         ctx.fillText(`${offset > 0 ? "+" : ""}${offset}`, cx, h - 6);
         ctx.font = "bold 14px monospace";

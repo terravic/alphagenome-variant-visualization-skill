@@ -82,7 +82,7 @@ In most cases, you do not need to upload any files. Simply type your question in
 #### Option B: Upload a Pre-Computed Data File
 If you have a JSON file of predictions or splice junction read counts from a sequencing pipeline, attach the file to your chat message.
 - A complete, ready-to-use sample upload file is included at [`examples/sample_variant_upload.json`](examples/sample_variant_upload.json).
-- Supported file types: `.json`, `.tsv`, `.csv`, `.vcf`.
+- Supported file types: `.json`.
 
 ---
 
@@ -150,7 +150,7 @@ Once the assistant finishes running, click the generated link (`ui/alphagenome_d
 #### Panel 3: Genome Browser Multi-Track Studio
 - **Epigenomic Tracks**: Displays stacked tracks for Gene Exon Models, RNA-seq expression, DNase I accessibility, H3K27ac active enhancer marks, and H3K4me3 promoter marks.
 - **Interactive Sliders**:
-  - **Horizontal Track Zoom Slider**: Zooms the genomic coordinate axis from 50% to 250% resolution.
+  - **Horizontal Track Zoom Slider**: Adjusts the visible genomic window from 20% to 100% of the loaded coordinate span.
   - **Vertical Scroll Slider**: A dedicated vertical scrollbar on the right allows smooth navigation across all five track layers.
 - **View Toggle**: Switches between overlay view (Ref vs Alt) and differential delta view (Alt - Ref).
 

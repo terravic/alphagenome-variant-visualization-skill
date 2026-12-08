@@ -1,40 +1,74 @@
 """Generates the end-to-end architecture and workflow diagram for README.md."""
 
+from pathlib import Path
+from typing import Optional, Sequence
+
 from PIL import Image, ImageDraw, ImageFont
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_REGULAR_FONTS = (
+    "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+)
+_BOLD_FONTS = (
+    "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "C:/Windows/Fonts/segoeuib.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+)
+_MONO_FONTS = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+    "C:/Windows/Fonts/consola.ttf",
+)
+
+
+def _load_font(candidates: Sequence[str], size: int) -> ImageFont.ImageFont:
+    """Resolve the first available TrueType font across OSes, falling back cleanly."""
+    for candidate in candidates:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 
 def generate_workflow_diagram(
-    ui_screenshot_path: str = "assets/ui_screenshot.png",
-    output_path: str = "assets/workflow_diagram.png",
+    ui_screenshot_path: Optional[str] = None,
+    output_path: Optional[str] = None,
 ) -> None:
     """Renders the clean 16:9 workflow diagram showing inputs, processing stages, and UI output."""
+    screenshot_file = Path(ui_screenshot_path) if ui_screenshot_path else (REPO_ROOT / "assets" / "ui_screenshot.png")
+    target_file = Path(output_path) if output_path else (REPO_ROOT / "assets" / "workflow_diagram.png")
+
     W, H = 2200, 1240
     bg_color = (255, 255, 255)
     img = Image.new("RGB", (W, H), bg_color)
     draw = ImageDraw.Draw(img)
 
-    font_reg_path = "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf"
-    font_bold_path = "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf"
-    font_mono_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+    f_tag = _load_font(_BOLD_FONTS, 15)
+    f_title = _load_font(_BOLD_FONTS, 36)
+    f_subtitle = _load_font(_REGULAR_FONTS, 19)
 
-    def get_font(path: str, size: int) -> ImageFont.FreeTypeFont:
-        return ImageFont.truetype(path, size)
+    f_col_hdr = _load_font(_BOLD_FONTS, 16)
+    f_badge = _load_font(_BOLD_FONTS, 13)
 
-    f_tag = get_font(font_bold_path, 15)
-    f_title = get_font(font_bold_path, 36)
-    f_subtitle = get_font(font_reg_path, 19)
+    f_card_title = _load_font(_BOLD_FONTS, 19)
+    f_card_desc = _load_font(_REGULAR_FONTS, 15)
+    f_mono = _load_font(_MONO_FONTS, 14)
 
-    f_col_hdr = get_font(font_bold_path, 16)
-    f_badge = get_font(font_bold_path, 13)
-
-    f_card_title = get_font(font_bold_path, 19)
-    f_card_desc = get_font(font_reg_path, 15)
-    f_mono = get_font(font_mono_path, 14)
-
-    f_stage_hdr = get_font(font_bold_path, 14)
-    f_stage_title = get_font(font_bold_path, 20)
-    f_mod_name = get_font(font_bold_path, 15)
-    f_mod_sub = get_font(font_reg_path, 13)
+    f_stage_hdr = _load_font(_BOLD_FONTS, 14)
+    f_stage_title = _load_font(_BOLD_FONTS, 20)
+    f_mod_name = _load_font(_BOLD_FONTS, 15)
+    f_mod_sub = _load_font(_REGULAR_FONTS, 13)
 
     c_slate_900 = (15, 23, 42)
     c_slate_700 = (51, 65, 85)
@@ -214,7 +248,7 @@ def generate_workflow_diagram(
     )
     code_b_lines = [
         ("File:    ", "sample_variant_upload.json"),
-        ("Formats: ", ".json, .vcf, .tsv, .csv"),
+        ("Formats: ", ".json"),
         ("Schema:  ", "11 Epigenomic Modalities"),
     ]
     for idx, (k, v) in enumerate(code_b_lines):
@@ -496,7 +530,7 @@ def generate_workflow_diagram(
         anchor="lm",
     )
 
-    ui_img = Image.open(ui_screenshot_path)
+    ui_img = Image.open(screenshot_file)
     content_w = col3_w - 4
     content_h = browser_h - bar_h - 4
 
@@ -506,7 +540,7 @@ def generate_workflow_diagram(
     ui_cropped = ui_scaled.crop((0, 0, content_w, content_h - 14))
 
     img.paste(ui_cropped, (col3_x + 2, browser_top + bar_h + 16))
-    img.save(output_path, quality=95)
+    img.save(target_file, quality=95)
 
 
 if __name__ == "__main__":

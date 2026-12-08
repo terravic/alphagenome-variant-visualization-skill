@@ -123,29 +123,43 @@ ONTOLOGY_CATALOG: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _configure_stdio() -> None:
+    """Ensure stdout/stderr never fail on non-ASCII characters under legacy locales."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def resolve_term(query: str) -> Optional[Dict[str, Any]]:
     """Match a text query or CURIE to the ontology catalog."""
     q = query.strip().lower()
+    if not q:
+        return None
 
     # Direct key match
     if q in ONTOLOGY_CATALOG:
         return ONTOLOGY_CATALOG[q]
 
-    # Match by CURIE
+    # Exact CURIE match
     for entry in ONTOLOGY_CATALOG.values():
         if entry["curie"].lower() == q:
             return entry
 
-    # Match in synonyms
+    # Exact preferred_name or synonym match
     for entry in ONTOLOGY_CATALOG.values():
-        for syn in entry["synonyms"]:
-            if syn.lower() in q or q in syn.lower():
-                return entry
-
-    # Match substring in preferred name
-    for entry in ONTOLOGY_CATALOG.values():
-        if entry["preferred_name"].lower() in q or q in entry["preferred_name"].lower():
+        if entry["preferred_name"].lower() == q or any(
+            syn.lower() == q for syn in entry["synonyms"]
+        ):
             return entry
+
+    # Word-boundary fallback for multi-character queries
+    if len(q) >= 3:
+        token_re = re.compile(rf"\b{re.escape(q)}\b")
+        for entry in ONTOLOGY_CATALOG.values():
+            if token_re.search(entry["preferred_name"].lower()) or any(
+                token_re.search(syn.lower()) for syn in entry["synonyms"]
+            ):
+                return entry
 
     return None
 
@@ -153,11 +167,13 @@ def resolve_term(query: str) -> Optional[Dict[str, Any]]:
 def search_all_terms(query: str) -> List[Dict[str, Any]]:
     """Return all terms matching a keyword substring."""
     q = query.strip().lower()
+    if not q:
+        return []
     matches = []
     for entry in ONTOLOGY_CATALOG.values():
-        if (q in entry["preferred_name"].lower() or 
-            q in entry["curie"].lower() or 
-            q in entry["lineage"].lower() or 
+        if (q in entry["preferred_name"].lower() or
+            q in entry["curie"].lower() or
+            q in entry["lineage"].lower() or
             any(q in s.lower() for s in entry["synonyms"])):
             if entry not in matches:
                 matches.append(entry)
@@ -165,20 +181,31 @@ def search_all_terms(query: str) -> List[Dict[str, Any]]:
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description="Resolve biological terms and cell types to standard ontology CURIEs."
     )
-    parser.add_argument("--term", type=str, help="Biosample or tissue term to resolve")
-    parser.add_argument("--curie", type=str, help="CURIE code (e.g. UBERON:0001134)")
-    parser.add_argument("--search", type=str, help="Substring search across catalog")
+    query_group = parser.add_mutually_exclusive_group()
+    query_group.add_argument("--term", type=str, help="Biosample or tissue term to resolve")
+    query_group.add_argument("--curie", type=str, help="CURIE code (e.g. UBERON:0001134)")
+    query_group.add_argument("--search", type=str, help="Substring search across catalog")
     parser.add_argument("--output", type=str, help="Path to write JSON output file")
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentations")
 
     args = parser.parse_args()
 
+    if args.output is not None and not args.output.strip():
+        parser.error("--output cannot be empty.")
+    if args.term is not None and not args.term.strip():
+        parser.error("--term cannot be empty.")
+    if args.curie is not None and not args.curie.strip():
+        parser.error("--curie cannot be empty.")
+    if args.search is not None and not args.search.strip():
+        parser.error("--search cannot be empty.")
+
     results: Dict[str, Any] = {}
 
-    if args.term:
+    if args.term is not None:
         match = resolve_term(args.term)
         results["query"] = args.term
         results["found"] = match is not None
@@ -186,7 +213,7 @@ def main():
             results["match"] = match
         else:
             results["message"] = f"No ontology entry resolved for '{args.term}'."
-    elif args.curie:
+    elif args.curie is not None:
         match = resolve_term(args.curie)
         results["query"] = args.curie
         results["found"] = match is not None
@@ -194,7 +221,7 @@ def main():
             results["match"] = match
         else:
             results["message"] = f"No ontology entry resolved for CURIE '{args.curie}'."
-    elif args.search:
+    elif args.search is not None:
         matches = search_all_terms(args.search)
         results["query"] = args.search
         results["count"] = len(matches)
@@ -205,8 +232,8 @@ def main():
 
     json_str = json.dumps(results, indent=2 if args.pretty else None)
 
-    if args.output:
-        with open(args.output, "w") as f:
+    if args.output is not None:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(json_str + "\n")
         print(f"Results written to {args.output}")
     else:

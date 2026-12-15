@@ -8,25 +8,30 @@ self-contained, rich interactive HTML5 and WebGL visual dashboard.
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, Optional
+from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_INPUT_PATH = REPO_ROOT / "tests" / "synthetic_benchmarks.json"
+try:
+    from ._cli_common import (
+        DEFAULT_BENCHMARKS_PATH as DEFAULT_INPUT_PATH,
+        REPO_ROOT,
+        configure_stdio,
+        non_empty_str,
+    )
+except ImportError:
+    from _cli_common import (
+        DEFAULT_BENCHMARKS_PATH as DEFAULT_INPUT_PATH,
+        REPO_ROOT,
+        configure_stdio,
+        non_empty_str,
+    )
+
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "ui" / "alphagenome_dashboard.html"
 DEFAULT_TEMPLATE_PATH = REPO_ROOT / "ui" / "dashboard_template.html"
 
 _PAYLOAD_PLACEHOLDER = "__BENCHMARK_JSON_PAYLOAD__"
 _ACTIVE_KEY_PLACEHOLDER = 'let currentCaseKey = Object.keys(benchmarkData)[0] || "syn_COL6A2_skip";'
-
-
-def _configure_stdio() -> None:
-    """Ensure stdout/stderr never fail on non-ASCII characters under legacy locales."""
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _escape_for_script(text: str) -> str:
@@ -40,25 +45,53 @@ def _escape_for_script(text: str) -> str:
     )
 
 
-def load_template(template_path: Optional[str] = None) -> str:
+def load_template(template_path: str | None = None) -> str:
     """Load HTML dashboard template."""
     if template_path is not None:
-        if not template_path.strip() or not os.path.isfile(template_path):
+        if not template_path.strip():
             raise FileNotFoundError(f"Custom template path not found: {template_path!r}")
-        with open(template_path, "r", encoding="utf-8") as f:
-            return f.read()
+        try:
+            return Path(template_path).read_text(encoding="utf-8")
+        except (FileNotFoundError, IsADirectoryError, PermissionError) as exc:
+            raise FileNotFoundError(f"Custom template path not found: {template_path!r}") from exc
 
-    if DEFAULT_TEMPLATE_PATH.is_file():
-        with open(DEFAULT_TEMPLATE_PATH, "r", encoding="utf-8") as f:
-            return f.read()
+    try:
+        return DEFAULT_TEMPLATE_PATH.read_text(encoding="utf-8")
+    except (FileNotFoundError, IsADirectoryError, PermissionError) as exc:
+        raise FileNotFoundError(f"Could not locate default template at {DEFAULT_TEMPLATE_PATH}.") from exc
 
-    raise FileNotFoundError(f"Could not locate default template at {DEFAULT_TEMPLATE_PATH}.")
+
+def _normalize_payload(
+    data_payload: dict[str, Any], default_case: str | None
+) -> tuple[dict[str, Any], str]:
+    """Wrap single-case payloads into a case map and validate the active case key."""
+    if "case_id" in data_payload:
+        case_key = data_payload["case_id"]
+        if not isinstance(case_key, str) or not case_key.strip():
+            raise ValueError("Payload 'case_id' must be a non-empty string.")
+        if default_case is not None and default_case != case_key:
+            raise ValueError(
+                f"Requested --case {default_case!r} does not match single-case payload {case_key!r}."
+            )
+        return {case_key: data_payload}, case_key
+
+    if default_case is not None:
+        if default_case not in data_payload:
+            raise ValueError(
+                f"Requested --case {default_case!r} not found in payload keys: {list(data_payload.keys())}"
+            )
+        return data_payload, default_case
+
+    active_key = next(iter(data_payload.keys()))
+    if not isinstance(active_key, str) or not active_key.strip():
+        raise ValueError("Payload case keys must be non-empty strings.")
+    return data_payload, active_key
 
 
 def build_dashboard(
-    data_payload: Dict[str, Any],
-    default_case: Optional[str] = None,
-    template_path: Optional[str] = None
+    data_payload: dict[str, Any],
+    default_case: str | None = None,
+    template_path: str | None = None
 ) -> str:
     """
     Inject JSON data into the HTML template to produce a self-contained dashboard.
@@ -73,88 +106,52 @@ def build_dashboard(
     if _PAYLOAD_PLACEHOLDER not in template:
         raise ValueError(f"Template is missing {_PAYLOAD_PLACEHOLDER} placeholder.")
 
-    # Normalize data format: if single case passed, wrap in dict
-    if "case_id" in data_payload:
-        case_key = data_payload["case_id"]
-        if not isinstance(case_key, str) or not case_key.strip():
-            raise ValueError("Payload 'case_id' must be a non-empty string.")
-        if default_case is not None and default_case != case_key:
-            raise ValueError(
-                f"Requested --case {default_case!r} does not match single-case payload {case_key!r}."
-            )
-        dict_payload = {case_key: data_payload}
-        active_key = case_key
-    else:
-        dict_payload = data_payload
-        if default_case is not None:
-            if default_case not in dict_payload:
-                raise ValueError(
-                    f"Requested --case {default_case!r} not found in payload keys: {list(dict_payload.keys())}"
-                )
-            active_key = default_case
-        else:
-            active_key = next(iter(dict_payload.keys()))
+    dict_payload, active_key = _normalize_payload(data_payload, default_case)
 
     json_str = _escape_for_script(json.dumps(dict_payload, indent=2))
     output_html = template.replace(_PAYLOAD_PLACEHOLDER, json_str, 1)
 
-    if active_key:
-        safe_key = _escape_for_script(json.dumps(str(active_key)))
-        output_html = output_html.replace(
-            _ACTIVE_KEY_PLACEHOLDER,
-            f"let currentCaseKey = {safe_key};",
-            1,
-        )
-
+    safe_key = _escape_for_script(json.dumps(active_key))
+    output_html = output_html.replace(
+        _ACTIVE_KEY_PLACEHOLDER,
+        f"let currentCaseKey = {safe_key};",
+        1,
+    )
     return output_html
 
 
 def main():
-    _configure_stdio()
+    configure_stdio()
     parser = argparse.ArgumentParser(
         description="Generate rich interactive AlphaGenome HTML dashboard artifact."
     )
     parser.add_argument(
         "--input",
-        type=str,
+        type=non_empty_str,
         default=str(DEFAULT_INPUT_PATH),
         help="Path to input benchmark/analysis JSON file",
     )
-    parser.add_argument("--case", type=str, help="Default active benchmark case key")
-    parser.add_argument("--template", type=str, help="Custom HTML template path")
+    parser.add_argument("--case", type=non_empty_str, help="Default active benchmark case key")
+    parser.add_argument("--template", type=non_empty_str, help="Custom HTML template path")
     parser.add_argument(
         "--output",
-        type=str,
+        type=non_empty_str,
         default=str(DEFAULT_OUTPUT_PATH),
         help="Path to write output HTML dashboard artifact",
     )
 
     args = parser.parse_args()
 
-    if not args.input.strip():
-        parser.error("--input cannot be empty.")
-    if not args.output.strip():
-        parser.error("--output cannot be empty.")
-    if args.case is not None and not args.case.strip():
-        parser.error("--case cannot be empty.")
-    if args.template is not None and not args.template.strip():
-        parser.error("--template cannot be empty.")
-
-    if not os.path.isfile(args.input):
-        print(f"Error: Input JSON file '{args.input}' not found.", file=sys.stderr)
-        sys.exit(1)
-
     try:
-        with open(args.input, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        html_content = build_dashboard(data, default_case=args.case, template_path=args.template)
-    except (FileNotFoundError, ValueError, json.JSONDecodeError) as e:
+        payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        html_content = build_dashboard(payload, default_case=args.case, template_path=args.template)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-    with open(args.output, "w", encoding="utf-8") as f:
-        f.write(html_content)
+    out_path = Path(args.output)
+    out_path.resolve().parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html_content, encoding="utf-8")
 
     print(f"AlphaGenome interactive dashboard generated successfully: {args.output}")
     print(f"File size: {len(html_content):,} bytes")

@@ -8,7 +8,6 @@
     :root {
       --bg-main: #0b0f19;
       --bg-card: #131b2e;
-      --bg-card-hover: #1c2640;
       --border-color: #233252;
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
@@ -27,7 +26,6 @@
       color-scheme: light;
       --bg-main: #f1f5f9;
       --bg-card: #ffffff;
-      --bg-card-hover: #f8fafc;
       --border-color: #cbd5e1;
       --text-main: #0f172a;
       --text-muted: #64748b;
@@ -280,11 +278,9 @@
       display: inline-block;
     }
     .badge-primary { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid var(--accent-blue); }
-    .badge-severe { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
-    .badge-gain { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .badge-severe, .badge-coral { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
     .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); border: 1px solid var(--border-color); }
     .badge-purple { background: rgba(168, 85, 247, 0.15); color: var(--accent-purple); border: 1px solid var(--accent-purple); }
-    .badge-coral { background: rgba(244, 63, 94, 0.15); color: var(--accent-coral); border: 1px solid var(--accent-coral); }
     .badge-gold { background: rgba(251, 191, 36, 0.15); color: var(--accent-gold); border: 1px solid var(--accent-gold); }
     .badge-benign { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid var(--accent-green); }
 
@@ -515,14 +511,6 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-    }
-    .step-badge {
-      font-size: 0.68rem;
-      font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 4px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
     }
 
     /* Slide-over Drawer */
@@ -895,6 +883,18 @@ __BENCHMARK_JSON_PAYLOAD__
   let hoverSeqOffset = null;
   let activeCascadeStep = null;
 
+  const DEFAULT_ISM_SEQUENCE = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
+  const DEFAULT_POS_IN_WINDOW = 18;
+  const FALLBACK_BASE_WEIGHTS = { A: -0.35, C: -0.45, G: -0.65, T: -0.55 };
+  const BASE_COMPLEMENTS = { A: "T", T: "A", C: "G", G: "C" };
+  const TRACK_PADDING_LEFT = 140;
+  const TRACK_PADDING_RIGHT = 30;
+  const CHROMATIN_LOOP_SEGMENTS = 40;
+  const CHROMATIN_LOOP_TRIG = Array.from({ length: CHROMATIN_LOOP_SEGMENTS + 1 }, (_, i) => {
+    const angle = (i / CHROMATIN_LOOP_SEGMENTS) * Math.PI * 2;
+    return { cosA: Math.cos(angle), sinA: Math.sin(angle), sin2A: Math.sin(angle * 2) };
+  });
+
   // 3D Canvas Variables
   let rotX = 0.3;
   let rotY = 0.0;
@@ -903,12 +903,33 @@ __BENCHMARK_JSON_PAYLOAD__
   let lastMouseX = 0;
   let lastMouseY = 0;
   let animFrameId = null;
+  let request3DRender = () => {};
+
+  function getIsmWindow() {
+    const ism = activeCase.ism || {};
+    return {
+      ism,
+      seq: ism.ref_sequence || DEFAULT_ISM_SEQUENCE,
+      posInWin: ism.position_in_window !== undefined ? ism.position_in_window : DEFAULT_POS_IN_WINDOW
+    };
+  }
+
+  function getMotifEffectSummary() {
+    const ism = activeCase.ism || {};
+    const disrupted = (ism.motifs_disrupted || [])[0];
+    const created = (ism.motifs_created || [])[0];
+    const isGain = Boolean(created && (!disrupted || Math.abs(created.delta) > Math.abs(disrupted.delta)));
+    const isNeutral = !disrupted && !created;
+    const factorName = isGain ? (created.name || "Recruited Factor") : (disrupted ? disrupted.name : "Pol II Complex");
+    return { disrupted, created, isGain, isNeutral, factorName };
+  }
 
   // Theme Handling (light | dark | system)
   const THEME_STORAGE_KEY = "alphagenome-theme";
   const VALID_THEMES = new Set(["light", "dark", "system"]);
   const themeButtons = Array.from(document.querySelectorAll("#themeSelector .theme-selector-btn"));
   const systemThemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  let resolvedAccentBlue = "#38bdf8";
 
   function loadStoredTheme() {
     try {
@@ -934,12 +955,13 @@ __BENCHMARK_JSON_PAYLOAD__
     return systemThemeQuery && !systemThemeQuery.matches ? "light" : "dark";
   }
 
-  function applyTheme(mode, shouldRender) {
+  function applyTheme(mode, { render = true } = {}) {
     currentThemeMode = VALID_THEMES.has(mode) ? mode : "system";
     const resolved = resolveTheme(currentThemeMode);
     document.documentElement.classList.toggle("dark", resolved === "dark");
     document.documentElement.classList.toggle("light", resolved === "light");
     document.documentElement.dataset.themeMode = currentThemeMode;
+    resolvedAccentBlue = getComputedStyle(document.documentElement).getPropertyValue("--accent-blue").trim() || "#38bdf8";
 
     themeButtons.forEach((btn) => {
       const isActive = btn.dataset.theme === currentThemeMode;
@@ -947,7 +969,7 @@ __BENCHMARK_JSON_PAYLOAD__
       btn.setAttribute("aria-pressed", String(isActive));
     });
 
-    if (shouldRender) {
+    if (render) {
       renderAll();
     }
   }
@@ -957,14 +979,14 @@ __BENCHMARK_JSON_PAYLOAD__
       const mode = btn.dataset.theme;
       if (!VALID_THEMES.has(mode) || mode === currentThemeMode) return;
       saveStoredTheme(mode);
-      applyTheme(mode, true);
+      applyTheme(mode);
     });
   });
 
   if (systemThemeQuery) {
     const onSystemThemeChange = () => {
       if (currentThemeMode === "system") {
-        applyTheme("system", true);
+        applyTheme("system");
       }
     };
     if (typeof systemThemeQuery.addEventListener === "function") {
@@ -974,7 +996,7 @@ __BENCHMARK_JSON_PAYLOAD__
     }
   }
 
-  applyTheme(currentThemeMode, false);
+  applyTheme(currentThemeMode, { render: false });
 
   // Dynamic Case Selector Initialization
   const caseSelector = document.getElementById("caseSelector");
@@ -1097,8 +1119,22 @@ __BENCHMARK_JSON_PAYLOAD__
     );
   }
 
+  let cachedJsonView = { ref: null, pretty: "", highlighted: "" };
+
+  function getCachedJsonView() {
+    if (cachedJsonView.ref !== activeCase) {
+      const pretty = JSON.stringify(activeCase, null, 2);
+      cachedJsonView = {
+        ref: activeCase,
+        pretty,
+        highlighted: syntaxHighlightJson(pretty)
+      };
+    }
+    return cachedJsonView;
+  }
+
   function openDrawer() {
-    jsonTreeViewer.innerHTML = syntaxHighlightJson(activeCase);
+    jsonTreeViewer.innerHTML = getCachedJsonView().highlighted;
     drawerOverlay.style.display = "block";
     jsonDrawer.classList.add("open");
   }
@@ -1110,7 +1146,7 @@ __BENCHMARK_JSON_PAYLOAD__
   closeDrawerBtn.addEventListener("click", closeDrawer);
   drawerOverlay.addEventListener("click", closeDrawer);
   copyJsonBtn.addEventListener("click", async () => {
-    const payload = JSON.stringify(activeCase, null, 2);
+    const payload = getCachedJsonView().pretty;
     let copied = false;
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
@@ -1145,34 +1181,36 @@ __BENCHMARK_JSON_PAYLOAD__
   const toggleSpinBtn = document.getElementById("toggleSpinBtn");
   const resetCamBtn = document.getElementById("resetCamBtn");
 
+  function adjustZoom3D(delta) {
+    zoom3D = Math.min(2.5, Math.max(0.5, +(zoom3D + delta).toFixed(2)));
+    request3DRender();
+  }
+
   function update3DStatusText() {
-    const ism = activeCase.ism || {};
-    const disrupted = (ism.motifs_disrupted || [])[0];
-    const created = (ism.motifs_created || [])[0];
-    const isGain = Boolean(created && (!disrupted || Math.abs(created.delta) > Math.abs(disrupted.delta)));
-    const isNeutral = !disrupted && !created;
+    const { disrupted, created, isGain, isNeutral } = getMotifEffectSummary();
+    const gene = activeCase.gene_symbol || "Gene";
 
     let statusText = "";
     if (isNeutral) {
-      statusText = `${activeCase.gene_symbol || "Gene"}: Neutral Allele [${activeCase.ref || "REF"} > ${activeCase.alt || "ALT"}] — Stable Chromatin Conformation`;
+      statusText = `${gene}: Neutral Allele [${activeCase.ref || "REF"} > ${activeCase.alt || "ALT"}] — Stable Chromatin Conformation`;
     } else if (isGain) {
-      if (isAltState) {
-        statusText = `${activeCase.gene_symbol || "Gene"}: ALT [${activeCase.alt || "MUT"}] — De Novo Recruitment: ${created.name} (Active Loop)`;
-      } else {
-        statusText = `${activeCase.gene_symbol || "Gene"}: REF [${activeCase.ref || "REF"}] — Inactive Baseline Locus (No Factor Bound)`;
-      }
+      statusText = isAltState
+        ? `${gene}: ALT [${activeCase.alt || "MUT"}] — De Novo Recruitment: ${created.name} (Active Loop)`
+        : `${gene}: REF [${activeCase.ref || "REF"}] — Inactive Baseline Locus (No Factor Bound)`;
     } else {
-      if (isAltState) {
-        statusText = `${activeCase.gene_symbol || "Gene"}: ALT [${activeCase.alt || "MUT"}] — ${disrupted?.name || "TF Factor"} Ablated (Dissociation & Disruption)`;
-      } else {
-        statusText = `${activeCase.gene_symbol || "Gene"}: REF [${activeCase.ref || "REF"}] — Intact Consensus: ${disrupted?.name || "TF Factor"} Bound`;
-      }
+      statusText = isAltState
+        ? `${gene}: ALT [${activeCase.alt || "MUT"}] — ${disrupted?.name || "TF Factor"} Ablated (Dissociation & Disruption)`
+        : `${gene}: REF [${activeCase.ref || "REF"}] — Intact Consensus: ${disrupted?.name || "TF Factor"} Bound`;
     }
 
     const statusEl = document.getElementById("canvas3dStatus");
     if (statusEl) {
       statusEl.textContent = statusText;
-      statusEl.style.color = isAltState ? (isGain ? "var(--accent-green)" : "var(--accent-coral)") : "var(--accent-blue)";
+      if (!isAltState) {
+        statusEl.style.color = "var(--accent-blue)";
+      } else {
+        statusEl.style.color = isGain ? "var(--accent-green)" : "var(--accent-coral)";
+      }
     }
   }
 
@@ -1181,32 +1219,31 @@ __BENCHMARK_JSON_PAYLOAD__
     stateLabel.textContent = isAltState ? "ALT (Mutant)" : "REF (Wildtype)";
     stateLabel.style.color = isAltState ? "var(--accent-coral)" : "var(--accent-blue)";
     update3DStatusText();
+    request3DRender();
   });
 
   const zoomIn3DBtn = document.getElementById("zoomIn3DBtn");
   const zoomOut3DBtn = document.getElementById("zoomOut3DBtn");
 
   if (zoomIn3DBtn) {
-    zoomIn3DBtn.addEventListener("click", () => {
-      zoom3D = Math.min(2.5, +(zoom3D + 0.15).toFixed(2));
-    });
+    zoomIn3DBtn.addEventListener("click", () => adjustZoom3D(0.15));
   }
 
   if (zoomOut3DBtn) {
-    zoomOut3DBtn.addEventListener("click", () => {
-      zoom3D = Math.max(0.5, +(zoom3D - 0.15).toFixed(2));
-    });
+    zoomOut3DBtn.addEventListener("click", () => adjustZoom3D(-0.15));
   }
 
   toggleSpinBtn.addEventListener("click", () => {
     isAutoSpin = !isAutoSpin;
     toggleSpinBtn.textContent = `Auto-Spin: ${isAutoSpin ? "ON" : "OFF"}`;
+    request3DRender();
   });
 
   resetCamBtn.addEventListener("click", () => {
     rotX = 0.3;
     rotY = 0.0;
     zoom3D = 1.0;
+    request3DRender();
   });
 
   // Track Zoom Slider & Delta View
@@ -1220,8 +1257,8 @@ __BENCHMARK_JSON_PAYLOAD__
 
   toggleDeltaTracksBtn.addEventListener("click", () => {
     showDeltaTracks = !showDeltaTracks;
-    toggleDeltaTracksBtn.innerHTML = showDeltaTracks ? 
-      "View: <b style='color:var(--accent-gold);'>Differential Delta (Alt - Ref)</b>" : 
+    toggleDeltaTracksBtn.innerHTML = showDeltaTracks ?
+      "View: <b style='color:var(--accent-gold);'>Differential Delta (Alt - Ref)</b>" :
       "View: <b>Overlay (Ref / Alt)</b>";
     renderTracks();
   });
@@ -1231,7 +1268,7 @@ __BENCHMARK_JSON_PAYLOAD__
   if (sashimiArcZoomSlider) {
     sashimiArcZoomSlider.addEventListener("input", (e) => {
       sashimiArcScale = parseInt(e.target.value, 10) / 100;
-      renderSashimi();
+      renderSashimiCanvas();
     });
   }
 
@@ -1240,87 +1277,92 @@ __BENCHMARK_JSON_PAYLOAD__
   discoveryFilterSelect.addEventListener("change", renderDiscoveryHits);
 
   // Panel 6 Causal Cascade Walkthrough Controls
+  function setActiveCascadeStep(stepNum, { scrollIntoView = false } = {}) {
+    const steps = activeCase.causal_flow || [];
+    activeCascadeStep = stepNum;
+    const statusEl = document.getElementById("cascadeActiveStepStatus");
+    if (statusEl) {
+      if (activeCascadeStep !== null) {
+        const curStep = steps.find(s => s.step === activeCascadeStep) || steps[0];
+        statusEl.textContent = `Focusing: Stage ${activeCascadeStep} (${curStep ? curStep.stage : ""})`;
+        statusEl.style.color = "var(--accent-gold)";
+      } else {
+        statusEl.textContent = `All ${steps.length || 5} Stages Active`;
+        statusEl.style.color = "var(--accent-blue)";
+      }
+    }
+    renderCausalCascade();
+
+    if (scrollIntoView) {
+      setTimeout(() => {
+        const activeEl = document.querySelector(".causal-flow-step.active-step");
+        if (activeEl) activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }, 50);
+    }
+  }
+
   const stepCascadeBtn = document.getElementById("stepCascadeBtn");
   if (stepCascadeBtn) {
     stepCascadeBtn.addEventListener("click", () => {
       const steps = activeCase.causal_flow || [];
       if (steps.length === 0) return;
-      if (activeCascadeStep === null || activeCascadeStep >= steps.length) {
-        activeCascadeStep = 1;
-      } else {
-        activeCascadeStep++;
-      }
-      const curStep = steps.find(s => s.step === activeCascadeStep) || steps[0];
-      const statusEl = document.getElementById("cascadeActiveStepStatus");
-      if (statusEl) {
-        statusEl.textContent = `Focusing: Stage ${activeCascadeStep} (${curStep.stage})`;
-        statusEl.style.color = "var(--accent-gold)";
-      }
-      renderCausalCascade();
-
-      // Scroll active step into view
-      setTimeout(() => {
-        const activeEl = document.querySelector(".causal-flow-step.active-step");
-        if (activeEl) activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }, 50);
+      const nextStep = (activeCascadeStep === null || activeCascadeStep >= steps.length)
+        ? 1
+        : activeCascadeStep + 1;
+      setActiveCascadeStep(nextStep, { scrollIntoView: true });
     });
   }
 
   const resetCascadeBtn = document.getElementById("resetCascadeBtn");
   if (resetCascadeBtn) {
-    resetCascadeBtn.addEventListener("click", () => {
-      activeCascadeStep = null;
-      const statusEl = document.getElementById("cascadeActiveStepStatus");
-      if (statusEl) {
-        statusEl.textContent = "All 5 Stages Active";
-        statusEl.style.color = "var(--accent-blue)";
-      }
-      renderCausalCascade();
-    });
+    resetCascadeBtn.addEventListener("click", () => setActiveCascadeStep(null));
   }
 
   // SeqLogo Canvas Interactivity
   const seqLogoCanvas = document.getElementById("seqLogoCanvas");
+
+  function getSeqOffsetFromPointer(e) {
+    const rect = seqLogoCanvas.getBoundingClientRect();
+    const { seq, posInWin } = getIsmWindow();
+    const idx = Math.floor(((e.clientX - rect.left) / rect.width) * seq.length);
+    if (idx < 0 || idx >= seq.length) return null;
+    return idx - posInWin;
+  }
+
+  function selectSeqOffset(offset) {
+    selectedSeqOffset = offset;
+    updateSelectedPosText();
+    renderSeqLogo();
+    updateMatrixSelection({ scroll: true });
+    renderMotifCards();
+  }
+
   if (seqLogoCanvas) {
     seqLogoCanvas.addEventListener("mousemove", (e) => {
-      const rect = seqLogoCanvas.getBoundingClientRect();
-      const ism = activeCase.ism || {};
-      const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-      const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
-      const colW = rect.width / seq.length;
-      const idx = Math.floor((e.clientX - rect.left) / colW);
-      if (idx >= 0 && idx < seq.length) {
-        hoverSeqOffset = idx - posInWin;
+      const nextOffset = getSeqOffsetFromPointer(e);
+      if (nextOffset !== null && nextOffset !== hoverSeqOffset) {
+        hoverSeqOffset = nextOffset;
         renderSeqLogo();
       }
     });
 
     seqLogoCanvas.addEventListener("mouseleave", () => {
-      hoverSeqOffset = null;
-      renderSeqLogo();
+      if (hoverSeqOffset !== null) {
+        hoverSeqOffset = null;
+        renderSeqLogo();
+      }
     });
 
     seqLogoCanvas.addEventListener("click", (e) => {
-      const rect = seqLogoCanvas.getBoundingClientRect();
-      const ism = activeCase.ism || {};
-      const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-      const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
-      const colW = rect.width / seq.length;
-      const idx = Math.floor((e.clientX - rect.left) / colW);
-      if (idx >= 0 && idx < seq.length) {
-        selectedSeqOffset = idx - posInWin;
-        updateSelectedPosText();
-        renderSeqLogo();
-        renderMatrixTable();
-        renderMotifCards();
+      const clickedOffset = getSeqOffsetFromPointer(e);
+      if (clickedOffset !== null) {
+        selectSeqOffset(clickedOffset);
       }
     });
   }
 
   function updateSelectedPosText() {
-    const ism = activeCase.ism || {};
-    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const { seq, posInWin } = getIsmWindow();
     const targetIdx = posInWin + selectedSeqOffset;
     const b = (targetIdx >= 0 && targetIdx < seq.length) ? seq[targetIdx] : "?";
 
@@ -1336,6 +1378,43 @@ __BENCHMARK_JSON_PAYLOAD__
     }
   }
 
+  function createMotifCard(motif, accentColor, outcomeLabel) {
+    const card = document.createElement("div");
+    card.className = "motif-card";
+    const isActive = activeMotifHighlight === motif.name;
+    const inFootprint = Math.abs(selectedSeqOffset) <= 4;
+
+    let borderColor = accentColor;
+    let statusHint = "Click to highlight";
+    if (isActive) {
+      borderColor = "var(--accent-gold)";
+      statusHint = "★ Active Footprint";
+      card.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
+    } else if (inFootprint) {
+      borderColor = "var(--accent-blue)";
+      statusHint = "● Selected Base In Footprint";
+    }
+
+    card.style.borderColor = borderColor;
+    card.style.cursor = "pointer";
+    const deltaPrefix = Number(motif.delta) > 0 ? "+" : "";
+    card.innerHTML = `
+      <div class="motif-card-title" style="color:${accentColor}; display:flex; justify-content:space-between;">
+        <span>${escapeHtml(motif.name)}</span>
+        <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${statusHint}</span>
+      </div>
+      <div>JASPAR: <code>${escapeHtml(motif.jaspar_id)}</code></div>
+      <div>Ref: <b>${escapeHtml(motif.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(motif.alt_score)}</b></div>
+      <div style="color:${accentColor}; font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(motif.delta)} (${outcomeLabel})</div>
+    `;
+    card.addEventListener("click", () => {
+      activeMotifHighlight = activeMotifHighlight === motif.name ? null : motif.name;
+      renderMotifCards();
+      renderSeqLogo();
+    });
+    return card;
+  }
+
   function renderMotifCards() {
     const motifWrap = document.getElementById("motifCardsContainer");
     if (!motifWrap) return;
@@ -1343,134 +1422,112 @@ __BENCHMARK_JSON_PAYLOAD__
     const ism = activeCase.ism || {};
     const disrupted = ism.motifs_disrupted || [];
     const created = ism.motifs_created || [];
-    
+
     if (disrupted.length === 0 && created.length === 0) {
       motifWrap.innerHTML = "<div style='font-size:0.75rem; color:var(--text-muted); padding:6px;'>No significant TF motif disruptions or de novo creations detected.</div>";
       return;
     }
 
-    disrupted.forEach(m => {
-      const c = document.createElement("div");
-      c.className = "motif-card";
-      const isAct = (activeMotifHighlight === m.name);
-      const inFootprint = Math.abs(selectedSeqOffset) <= 4;
-      c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-coral)");
-      c.style.cursor = "pointer";
-      if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
-      const deltaPrefix = Number(m.delta) > 0 ? "+" : "";
-      c.innerHTML = `
-        <div class="motif-card-title" style="color:var(--accent-coral); display:flex; justify-content:space-between;">
-          <span>${escapeHtml(m.name)}</span>
-          <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
-        </div>
-        <div>JASPAR: <code>${escapeHtml(m.jaspar_id)}</code></div>
-        <div>Ref: <b>${escapeHtml(m.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(m.alt_score)}</b></div>
-        <div style="color:var(--accent-coral); font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(m.delta)} (Ablated)</div>
-      `;
-      c.addEventListener("click", () => {
-        activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
-        renderMotifCards();
-        renderSeqLogo();
-      });
-      motifWrap.appendChild(c);
+    const fragment = document.createDocumentFragment();
+    const groups = [
+      { items: disrupted, color: "var(--accent-coral)", tag: "Ablated" },
+      { items: created, color: "var(--accent-green)", tag: "Created" }
+    ];
+    groups.forEach(({ items, color, tag }) => {
+      items.forEach(motif => fragment.appendChild(createMotifCard(motif, color, tag)));
     });
+    motifWrap.appendChild(fragment);
+  }
 
-    created.forEach(m => {
-      const c = document.createElement("div");
-      c.className = "motif-card";
-      const isAct = (activeMotifHighlight === m.name);
-      const inFootprint = Math.abs(selectedSeqOffset) <= 4;
-      c.style.borderColor = isAct ? "var(--accent-gold)" : (inFootprint ? "var(--accent-blue)" : "var(--accent-green)");
-      c.style.cursor = "pointer";
-      if (isAct) c.style.boxShadow = "0 0 10px rgba(251, 191, 36, 0.4)";
-      const deltaPrefix = Number(m.delta) > 0 ? "+" : "";
-      c.innerHTML = `
-        <div class="motif-card-title" style="color:var(--accent-green); display:flex; justify-content:space-between;">
-          <span>${escapeHtml(m.name)}</span>
-          <span style="font-size:0.7rem; font-weight:normal; color:var(--text-muted);">${isAct ? '★ Active Footprint' : (inFootprint ? '● Selected Base In Footprint' : 'Click to highlight')}</span>
-        </div>
-        <div>JASPAR: <code>${escapeHtml(m.jaspar_id)}</code></div>
-        <div>Ref: <b>${escapeHtml(m.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(m.alt_score)}</b></div>
-        <div style="color:var(--accent-green); font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(m.delta)} (Created)</div>
-      `;
-      c.addEventListener("click", () => {
-        activeMotifHighlight = activeMotifHighlight === m.name ? null : m.name;
-        renderMotifCards();
-        renderSeqLogo();
-      });
-      motifWrap.appendChild(c);
+  const matrixBodyEl = document.getElementById("matrixTableBody");
+  let matrixRowsByOffset = new Map();
+  let currentSelectedMatrixRow = null;
+
+  function applyMatrixRowStyle(tr, offset, isSelected) {
+    const isVariant = offset === 0;
+    if (isSelected) {
+      tr.style.background = isVariant ? "rgba(244, 63, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
+      tr.style.outline = isVariant ? "1.5px solid var(--accent-coral)" : "1.5px solid var(--accent-blue)";
+    } else {
+      tr.style.background = isVariant ? "rgba(244, 63, 94, 0.08)" : "";
+      tr.style.outline = "";
+    }
+    const marker = tr.querySelector(".matrix-sel-marker");
+    if (marker) marker.textContent = isSelected ? " ◄" : "";
+  }
+
+  function updateMatrixSelection({ scroll = true } = {}) {
+    if (currentSelectedMatrixRow) {
+      applyMatrixRowStyle(currentSelectedMatrixRow, Number(currentSelectedMatrixRow.dataset.offset), false);
+    }
+    const nextRow = matrixRowsByOffset.get(selectedSeqOffset) || null;
+    currentSelectedMatrixRow = nextRow;
+    if (nextRow) {
+      applyMatrixRowStyle(nextRow, selectedSeqOffset, true);
+      if (scroll) {
+        nextRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+  }
+
+  if (matrixBodyEl) {
+    matrixBodyEl.addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-offset]");
+      if (!tr) return;
+      selectSeqOffset(Number(tr.dataset.offset));
     });
   }
 
   function renderMatrixTable() {
-    const matrixBody = document.getElementById("matrixTableBody");
-    if (!matrixBody) return;
-    matrixBody.innerHTML = "";
-    const ism = activeCase.ism || {};
-    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    if (!matrixBodyEl) return;
+    matrixBodyEl.innerHTML = "";
+    matrixRowsByOffset = new Map();
+    currentSelectedMatrixRow = null;
+
+    const { ism, seq, posInWin } = getIsmWindow();
     const precomputed = {};
     (ism.matrix_4x4 || []).forEach(r => {
-      const off = r.offset !== undefined ? r.offset : (r.pos !== undefined ? r.pos : 0);
+      const off = r.offset ?? r.pos ?? 0;
       precomputed[off] = r;
     });
 
     const minOffset = -posInWin;
     const maxOffset = seq.length - 1 - posInWin;
-
-    let selectedRowEl = null;
+    const fmtScore = (val) => (typeof val === "number" && Number.isFinite(val)) ? val.toFixed(2) : "-";
+    const fragment = document.createDocumentFragment();
 
     for (let offset = minOffset; offset <= maxOffset; offset++) {
       const idx = posInWin + offset;
-      const refB = (idx >= 0 && idx < seq.length) ? seq[idx] : 'N';
+      const refB = (idx >= 0 && idx < seq.length) ? seq[idx] : "N";
       let scores = {};
 
       if (precomputed[offset]) {
         scores = precomputed[offset].scores || {};
       } else {
-        const dist = Math.abs(offset);
-        const factor = Math.max(0.08, 1.0 - dist * 0.07);
+        const factor = Math.max(0.08, 1.0 - Math.abs(offset) * 0.07);
         ["A", "C", "G", "T"].forEach(b => {
-          if (b === refB) scores[b] = 0.0;
-          else scores[b] = +((b === "A" ? -0.35 : (b === "T" ? -0.55 : (b === "C" ? -0.45 : -0.65))) * factor).toFixed(2);
+          scores[b] = b === refB ? 0.0 : Number((FALLBACK_BASE_WEIGHTS[b] * factor).toFixed(2));
         });
       }
 
       const tr = document.createElement("tr");
-      const isSelected = (offset === selectedSeqOffset);
-      const isVariant = (offset === 0);
+      tr.dataset.offset = String(offset);
       tr.style.cursor = "pointer";
-
-      if (isSelected) {
-        selectedRowEl = tr;
-        tr.style.background = isVariant ? "rgba(244, 63, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
-        tr.style.outline = isVariant ? "1.5px solid var(--accent-coral)" : "1.5px solid var(--accent-blue)";
-      } else if (isVariant) {
-        tr.style.background = "rgba(244, 63, 94, 0.08)";
-      }
-
-      const fmtScore = (val) => (typeof val === "number" && Number.isFinite(val)) ? val.toFixed(2) : "-";
       tr.innerHTML = `
-        <td><b>${offset > 0 ? "+" : ""}${offset}</b> ${isSelected ? '◄' : ''}</td>
+        <td><b>${offset > 0 ? "+" : ""}${offset}</b><span class="matrix-sel-marker"></span></td>
         <td><b>${escapeHtml(refB)}</b></td>
         <td style="${scores.A < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.A)}</td>
         <td style="${scores.C < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.C)}</td>
         <td style="${scores.G < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.G)}</td>
         <td style="${scores.T < -0.5 ? 'color:var(--accent-coral); font-weight:bold;' : ''}">${fmtScore(scores.T)}</td>
       `;
-      tr.addEventListener("click", () => {
-        selectedSeqOffset = offset;
-        renderSeqLogo();
-        renderMatrixTable();
-        renderMotifCards();
-        updateSelectedPosText();
-      });
-      matrixBody.appendChild(tr);
+      applyMatrixRowStyle(tr, offset, false);
+      matrixRowsByOffset.set(offset, tr);
+      fragment.appendChild(tr);
     }
 
-    if (selectedRowEl) {
-      selectedRowEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
+    matrixBodyEl.appendChild(fragment);
+    updateMatrixSelection({ scroll: true });
   }
 
   // Update DOM Identity Elements
@@ -1488,11 +1545,9 @@ __BENCHMARK_JSON_PAYLOAD__
     document.getElementById("cardLineage").textContent = activeCase.cell_lineage || "";
     document.getElementById("cardHgvs").textContent = activeCase.hgvs || "";
 
-    // Update 3D Canvas status message
     update3DStatusText();
     updateSelectedPosText();
 
-    // Quick findings
     const findingsWrap = document.getElementById("cardQuickFindings");
     findingsWrap.innerHTML = "";
     (activeCase.quick_findings || []).forEach(f => {
@@ -1502,13 +1557,11 @@ __BENCHMARK_JSON_PAYLOAD__
       findingsWrap.appendChild(el);
     });
 
-    // Render Causal Cascade
-    renderCausalCascade();
-
-    // Render Motif Cards & Matrix Table
+    setActiveCascadeStep(null);
     renderMotifCards();
     renderMatrixTable();
     renderDiscoveryHits();
+    renderSashimiTable();
   }
 
   function renderCausalCascade() {
@@ -1546,13 +1599,7 @@ __BENCHMARK_JSON_PAYLOAD__
       `;
 
       item.addEventListener("click", () => {
-        activeCascadeStep = (activeCascadeStep === step.step) ? null : step.step;
-        const statusEl = document.getElementById("cascadeActiveStepStatus");
-        if (statusEl) {
-          statusEl.textContent = activeCascadeStep ? `Focusing: Stage ${activeCascadeStep} (${step.stage})` : "All 5 Stages Active";
-          statusEl.style.color = activeCascadeStep ? "var(--accent-gold)" : "var(--accent-blue)";
-        }
-        renderCausalCascade();
+        setActiveCascadeStep(activeCascadeStep === step.step ? null : step.step);
       });
 
       flowList.appendChild(item);
@@ -1683,23 +1730,37 @@ __BENCHMARK_JSON_PAYLOAD__
     ctx.fill();
 
     // Text labels
+    function getSeverityDisplay(val) {
+      if (val >= 75) return { color: "var(--accent-coral)", defaultLabel: "High Regulatory Severity" };
+      if (val >= 40) return { color: "var(--accent-gold)", defaultLabel: "Moderate Regulatory Impact" };
+      return { color: "var(--accent-green)", defaultLabel: "Benign / Neutral" };
+    }
+
+    const severityDisplay = getSeverityDisplay(score);
     const valEl = document.getElementById("gaugeValText");
     valEl.textContent = `${score}%`;
-    valEl.style.color = score >= 75 ? "var(--accent-coral)" : (score >= 40 ? "var(--accent-gold)" : "var(--accent-green)");
+    valEl.style.color = severityDisplay.color;
 
     const labelEl = document.getElementById("gaugeLabelText");
-    labelEl.textContent = activeCase.severity_label || (score >= 75 ? "High Regulatory Severity" : (score >= 40 ? "Moderate Regulatory Impact" : "Benign / Neutral"));
+    labelEl.textContent = activeCase.severity_label || severityDisplay.defaultLabel;
   }
 
   // 2. 3D DNA Double Helix & Chromatin Conformation Visualizer
   function init3D() {
     const canvas = document.getElementById("canvas3D");
+    const ctx = canvas.getContext("2d");
+
     canvas.addEventListener("mousedown", (e) => {
       isDragging3D = true;
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
     });
-    window.addEventListener("mouseup", () => { isDragging3D = false; });
+    window.addEventListener("mouseup", () => {
+      if (isDragging3D) {
+        isDragging3D = false;
+        request3DRender();
+      }
+    });
     window.addEventListener("mousemove", (e) => {
       if (isDragging3D) {
         const dx = e.clientX - lastMouseX;
@@ -1708,87 +1769,25 @@ __BENCHMARK_JSON_PAYLOAD__
         rotX += dy * 0.01;
         lastMouseX = e.clientX;
         lastMouseY = e.clientY;
+        request3DRender();
       }
     });
 
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      if (e.deltaY < 0) {
-        zoom3D = Math.min(2.5, +(zoom3D + 0.08).toFixed(2));
-      } else {
-        zoom3D = Math.max(0.5, +(zoom3D - 0.08).toFixed(2));
-      }
+      adjustZoom3D(e.deltaY < 0 ? 0.08 : -0.08);
     }, { passive: false });
 
-    function render3DLoop() {
-      if (isAutoSpin && !isDragging3D) {
-        rotY += 0.008;
-      }
-
-      const ctx = canvas.getContext("2d");
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-
-      const cx = w / 2;
-      const cy = h / 2;
-      const numBases = 28;
-      const helixRadius = 42;
-      const helixLength = 340;
-      const stepZ = helixLength / numBases;
-      const mutantIndex = Math.floor(numBases / 2);
-
-      // Determine protein factor mechanism
-      const ism = activeCase.ism || {};
-      const disrupted = (ism.motifs_disrupted || [])[0];
-      const created = (ism.motifs_created || [])[0];
-      const isGain = Boolean(created && (!disrupted || Math.abs(created.delta) > Math.abs(disrupted.delta)));
-      const isNeutral = !disrupted && !created;
-      const factorName = isGain ? (created ? created.name : "Recruited Factor") :
-                         (disrupted ? disrupted.name : (isNeutral ? "Pol II Complex" : "TF Regulatory Complex"));
-
-      // Base sequence mapping
-      const fullSeq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-      const startOffset = Math.max(0, (ism.position_in_window !== undefined ? ism.position_in_window : 18) - mutantIndex);
-
-      function getComplement(b) {
-        const map = { 'A': 'T', 'T': 'A', 'C': 'G', 'G': 'C' };
-        return map[b] || 'N';
-      }
-
-      // Project 3D to 2D function
-      function project(x, y, z) {
-        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-        const y1 = y * cosX - z * sinX;
-        const z1 = y * sinX + z * cosX;
-
-        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-        const x2 = x * cosY + z1 * sinY;
-        const z2 = -x * sinY + z1 * cosY;
-
-        const fov = 400;
-        const scale = (fov / (fov + z2 + 200)) * zoom3D;
-        return {
-          x: cx + x2 * scale,
-          y: cy + y1 * scale,
-          z: z2,
-          scale: scale
-        };
-      }
-
-      // 1. Draw background Chromatin Loop
+    function drawChromatinLoop(project, isGain, isNeutral) {
       const loopRadius = (isAltState && !isGain) ? 115 : 95;
-      const loopSegments = 40;
       ctx.beginPath();
-      for (let i = 0; i <= loopSegments; i++) {
-        const angle = (i / loopSegments) * Math.PI * 2;
-        const lx = Math.cos(angle) * loopRadius * 1.5;
-        const ly = Math.sin(angle) * loopRadius * 0.7 - 20;
-        const lz = Math.sin(angle * 2) * 30;
-        const p = project(lx, ly, lz);
+      for (let i = 0; i < CHROMATIN_LOOP_TRIG.length; i++) {
+        const t = CHROMATIN_LOOP_TRIG[i];
+        const p = project(t.cosA * loopRadius * 1.5, t.sinA * loopRadius * 0.7 - 20, t.sin2A * 30);
         if (i === 0) ctx.moveTo(p.x, p.y);
         else ctx.lineTo(p.x, p.y);
       }
+
       if (isNeutral) {
         ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
         ctx.lineWidth = 2.0;
@@ -1796,19 +1795,18 @@ __BENCHMARK_JSON_PAYLOAD__
       } else if (isGain) {
         ctx.strokeStyle = isAltState ? "rgba(52, 211, 153, 0.55)" : "rgba(148, 163, 184, 0.25)";
         ctx.lineWidth = isAltState ? 2.5 : 1.2;
-        if (!isAltState) ctx.setLineDash([4, 4]);
-        else ctx.setLineDash([]);
+        ctx.setLineDash(isAltState ? [] : [4, 4]);
       } else {
         ctx.strokeStyle = isAltState ? "rgba(244, 63, 94, 0.4)" : "rgba(56, 189, 248, 0.45)";
         ctx.lineWidth = isAltState ? 1.5 : 2.5;
-        if (isAltState) ctx.setLineDash([4, 4]);
-        else ctx.setLineDash([]);
+        ctx.setLineDash(isAltState ? [4, 4] : []);
       }
       ctx.stroke();
       ctx.setLineDash([]);
+    }
 
-      // 3. Draw Factor Protein Complex
-      const shouldDrawBoundFactor = (isNeutral) || (!isGain && !isAltState) || (isGain && isAltState);
+    function drawProteinComplex(project, helixRadius, isGain, isNeutral, factorName) {
+      const shouldDrawBoundFactor = isNeutral || (!isGain && !isAltState) || (isGain && isAltState);
       const tfCenter = project(0, -helixRadius - 22, 0);
 
       if (shouldDrawBoundFactor) {
@@ -1816,17 +1814,13 @@ __BENCHMARK_JSON_PAYLOAD__
         const factorR = 24 * tfCenter.scale;
         ctx.arc(tfCenter.x, tfCenter.y, factorR, 0, Math.PI * 2);
         const tfGrad = ctx.createRadialGradient(tfCenter.x, tfCenter.y, 2, tfCenter.x, tfCenter.y, factorR);
-        if (isGain) {
-          tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.95)");
-          tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.25)");
-          ctx.strokeStyle = "#34d399";
-        } else if (isNeutral) {
+        if (isNeutral) {
           tfGrad.addColorStop(0, "rgba(56, 189, 248, 0.9)");
           tfGrad.addColorStop(1, "rgba(14, 165, 233, 0.2)");
           ctx.strokeStyle = "#38bdf8";
         } else {
-          tfGrad.addColorStop(0, "rgba(52, 211, 153, 0.9)");
-          tfGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+          tfGrad.addColorStop(0, isGain ? "rgba(52, 211, 153, 0.95)" : "rgba(52, 211, 153, 0.9)");
+          tfGrad.addColorStop(1, isGain ? "rgba(16, 185, 129, 0.25)" : "rgba(16, 185, 129, 0.2)");
           ctx.strokeStyle = "#34d399";
         }
         ctx.fillStyle = tfGrad;
@@ -1840,7 +1834,6 @@ __BENCHMARK_JSON_PAYLOAD__
         const shortName = factorName.length > 20 ? factorName.substring(0, 18) + "..." : factorName;
         ctx.fillText(shortName, tfCenter.x, tfCenter.y + 3);
       } else if (!isGain && isAltState) {
-        // Dissociating particles
         const time = Date.now() * 0.003;
         for (let k = 0; k < 7; k++) {
           const partX = Math.sin(time + k * 0.9) * 60;
@@ -1862,69 +1855,60 @@ __BENCHMARK_JSON_PAYLOAD__
         ctx.textAlign = "center";
         ctx.fillText("[No Factor Bound / Inactive]", tfCenter.x, tfCenter.y);
       }
+    }
 
-      // 4. Collect Helix Elements (bases, backbones) for depth sorting
+    function drawHelix(project, helixRadius, isGain) {
+      const numBases = 28;
+      const stepZ = 340 / numBases;
+      const mutantIndex = Math.floor(numBases / 2);
+      const { seq: fullSeq, posInWin } = getIsmWindow();
+      const startOffset = Math.max(0, posInWin - mutantIndex);
+
       const renderElements = [];
       for (let i = 0; i < numBases; i++) {
         const zPos = (i - numBases / 2) * stepZ;
         const angle = i * 0.45 + rotY;
+        const cosA = Math.cos(angle) * helixRadius;
+        const sinA = Math.sin(angle) * helixRadius;
+        const p1 = project(cosA, sinA, zPos);
+        const p2 = project(-cosA, -sinA, zPos);
 
-        const x1 = Math.cos(angle) * helixRadius;
-        const y1 = Math.sin(angle) * helixRadius;
-        const p1 = project(x1, y1, zPos);
+        const isMutant = i === mutantIndex;
+        let base1;
+        let base2;
+        if (isMutant) {
+          base1 = isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF");
+          const complementInput = isAltState ? (activeCase.alt || "A") : (activeCase.ref || "T");
+          base2 = BASE_COMPLEMENTS[complementInput] || "N";
+        } else {
+          base1 = fullSeq[startOffset + i] || "A";
+          base2 = BASE_COMPLEMENTS[base1] || "N";
+        }
 
-        const x2 = Math.cos(angle + Math.PI) * helixRadius;
-        const y2 = Math.sin(angle + Math.PI) * helixRadius;
-        const p2 = project(x2, y2, zPos);
-
-        const isMutant = (i === mutantIndex);
-        const seqIdx = startOffset + i;
-        const base1 = isMutant ? (isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF")) : (fullSeq[seqIdx] || 'A');
-        const base2 = isMutant ? (isAltState ? getComplement(activeCase.alt || 'A') : getComplement(activeCase.ref || 'T')) : getComplement(base1);
-
-        renderElements.push({
-          type: "rung",
-          p1: p1,
-          p2: p2,
-          z: (p1.z + p2.z) / 2,
-          isMutant: isMutant
-        });
-
-        renderElements.push({
-          type: "node",
-          p: p1,
-          z: p1.z,
-          strand: 1,
-          isMutant: isMutant,
-          base: base1
-        });
-
-        renderElements.push({
-          type: "node",
-          p: p2,
-          z: p2.z,
-          strand: 2,
-          isMutant: isMutant,
-          base: base2
-        });
+        renderElements.push({ type: "rung", p1, p2, z: (p1.z + p2.z) / 2, isMutant });
+        renderElements.push({ type: "node", p: p1, z: p1.z, strand: 1, isMutant, base: base1 });
+        renderElements.push({ type: "node", p: p2, z: p2.z, strand: 2, isMutant, base: base2 });
       }
 
-      // Sort back-to-front
       renderElements.sort((a, b) => b.z - a.z);
 
-      renderElements.forEach(el => {
+      for (const el of renderElements) {
         if (el.type === "rung") {
           ctx.beginPath();
           ctx.moveTo(el.p1.x, el.p1.y);
           ctx.lineTo(el.p2.x, el.p2.y);
           ctx.lineWidth = (el.isMutant ? 3.5 : 2.0) * el.p1.scale;
-          ctx.strokeStyle = el.isMutant ? (isAltState ? "#f43f5e" : "#fbbf24") : "#475569";
+          if (!el.isMutant) {
+            ctx.strokeStyle = "#475569";
+          } else {
+            ctx.strokeStyle = isAltState ? "#f43f5e" : "#fbbf24";
+          }
           ctx.stroke();
-        } else if (el.type === "node") {
+        } else {
           const r = (el.isMutant ? 9 : 6) * el.p.scale;
           ctx.beginPath();
           ctx.arc(el.p.x, el.p.y, r, 0, Math.PI * 2);
-          
+
           if (el.isMutant) {
             ctx.fillStyle = isAltState ? "#f43f5e" : (isGain ? "#fbbf24" : "#38bdf8");
             ctx.shadowColor = isAltState ? "#f43f5e" : "#38bdf8";
@@ -1939,18 +1923,68 @@ __BENCHMARK_JSON_PAYLOAD__
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Base text letter
           ctx.fillStyle = "#ffffff";
           ctx.font = el.isMutant ? "bold 9px monospace" : "bold 7px monospace";
           ctx.textAlign = "center";
           ctx.fillText(el.base || "", el.p.x, el.p.y + (el.isMutant ? 3.5 : 2.5));
         }
-      });
-
-      animFrameId = requestAnimationFrame(render3DLoop);
+      }
     }
 
-    render3DLoop();
+    function render3DFrame() {
+      animFrameId = null;
+      if (isAutoSpin && !isDragging3D) {
+        rotY += 0.008;
+      }
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const helixRadius = 42;
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+
+      function project(x, y, z) {
+        const y1 = y * cosX - z * sinX;
+        const z1 = y * sinX + z * cosX;
+        const x2 = x * cosY + z1 * sinY;
+        const z2 = -x * sinY + z1 * cosY;
+        const scale = (400 / (600 + z2)) * zoom3D;
+        return { x: cx + x2 * scale, y: cy + y1 * scale, z: z2, scale };
+      }
+
+      const { isGain, isNeutral, factorName } = getMotifEffectSummary();
+      drawChromatinLoop(project, isGain, isNeutral);
+      drawProteinComplex(project, helixRadius, isGain, isNeutral, factorName);
+      drawHelix(project, helixRadius, isGain);
+
+      const hasActiveMotion = (isAutoSpin && !isDragging3D) || (!isGain && !isNeutral && isAltState);
+      if (hasActiveMotion && !document.hidden) {
+        animFrameId = requestAnimationFrame(render3DFrame);
+      }
+    }
+
+    request3DRender = () => {
+      if (animFrameId === null && !document.hidden) {
+        animFrameId = requestAnimationFrame(render3DFrame);
+      }
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (animFrameId !== null) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+      } else {
+        request3DRender();
+      }
+    });
+
+    request3DRender();
   }
 
   // 3. Lineage Sensitivity Radar Plot
@@ -1992,56 +2026,58 @@ __BENCHMARK_JSON_PAYLOAD__
     ctx.fillStyle = "#94a3b8";
     for (let i = 0; i < numPoints; i++) {
       const a = i * angleStep - Math.PI / 2;
-      const x = cx + maxRadius * Math.cos(a);
-      const y = cy + maxRadius * Math.sin(a);
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.lineTo(x, y);
+      ctx.lineTo(cx + maxRadius * cosA, cy + maxRadius * sinA);
       ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
       ctx.stroke();
 
-      const lx = cx + (maxRadius + 18) * Math.cos(a);
-      const ly = cy + (maxRadius + 14) * Math.sin(a);
-      ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? "center" : (Math.cos(a) > 0 ? "left" : "right");
+      const lx = cx + (maxRadius + 18) * cosA;
+      const ly = cy + (maxRadius + 14) * sinA;
+      if (Math.abs(cosA) < 0.2) {
+        ctx.textAlign = "center";
+      } else {
+        ctx.textAlign = cosA > 0 ? "left" : "right";
+      }
       ctx.fillText(data[i].lineage || "", lx, ly);
     }
 
-    // Draw Reference polygon (Blue)
-    ctx.beginPath();
-    for (let i = 0; i < numPoints; i++) {
-      const a = i * angleStep - Math.PI / 2;
-      const val = (data[i].ref_level ?? 50) / 100;
-      const x = cx + val * maxRadius * Math.cos(a);
-      const y = cy + val * maxRadius * Math.sin(a);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    function drawRadarPolygon(getLevel, fillStyle, strokeStyle) {
+      ctx.beginPath();
+      for (let i = 0; i < numPoints; i++) {
+        const a = i * angleStep - Math.PI / 2;
+        const val = getLevel(i) / 100;
+        const x = cx + val * maxRadius * Math.cos(a);
+        const y = cy + val * maxRadius * Math.sin(a);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
-    ctx.fill();
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
-    // Draw Mutant Alt polygon (Red)
-    ctx.beginPath();
-    for (let i = 0; i < numPoints; i++) {
-      const a = i * angleStep - Math.PI / 2;
-      const val = (data[i].alt_level ?? 50) / 100;
-      const x = cx + val * maxRadius * Math.cos(a);
-      const y = cy + val * maxRadius * Math.sin(a);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = "rgba(244, 63, 94, 0.3)";
-    ctx.fill();
-    ctx.strokeStyle = "#f43f5e";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    drawRadarPolygon((i) => data[i].ref_level ?? 50, "rgba(56, 189, 248, 0.25)", "#38bdf8");
+    drawRadarPolygon((i) => data[i].alt_level ?? 50, "rgba(244, 63, 94, 0.3)", "#f43f5e");
   }
 
   // 4. Synchronized Multi-Track Epigenomic & Expression Browser
+  function getVisibleTrackCount(coords) {
+    return Math.min(coords.length, Math.max(10, Math.floor((zoomPercent / 100) * coords.length)));
+  }
+
+  function getExonColor(ex) {
+    if (ex.skipped) return "#ef4444";
+    if (ex.is_enhancer) return "#10b981";
+    if (ex.is_promoter) return "#8b5cf6";
+    return "#0284c7";
+  }
+
   function renderTracks() {
     const canvas = document.getElementById("tracksCanvas");
     const ctx = canvas.getContext("2d");
@@ -2053,14 +2089,11 @@ __BENCHMARK_JSON_PAYLOAD__
     const coords = tracks.coordinates || [];
     if (coords.length === 0) return;
 
-    const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
-    const startIdx = 0;
-    const endIdx = visibleCount;
-    const subCoords = coords.slice(startIdx, endIdx);
-
-    const paddingLeft = 140;
-    const paddingRight = 30;
-    const plotWidth = w - paddingLeft - paddingRight;
+    const visibleCount = getVisibleTrackCount(coords);
+    const minC = coords[0];
+    const maxC = coords[visibleCount - 1];
+    const plotWidth = w - TRACK_PADDING_LEFT - TRACK_PADDING_RIGHT;
+    const xDenom = Math.max(1, visibleCount - 1);
 
     const trackConfigs = [
       { name: "Gene Model", key: "gene_model", height: 50, type: "gene" },
@@ -2070,41 +2103,50 @@ __BENCHMARK_JSON_PAYLOAD__
       { name: "H3K4me3 (Promoter)", key: "h3k4me3", height: 95, colRef: "#ec4899", colAlt: "#6366f1", type: "signal" }
     ];
 
+    function strokeTrackCurve(getYForIndex, color, lineWidth, dash = []) {
+      ctx.beginPath();
+      for (let i = 0; i < visibleCount; i++) {
+        const px = TRACK_PADDING_LEFT + (i / xDenom) * plotWidth;
+        const py = getYForIndex(i);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.setLineDash(dash);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     let curY = 10;
 
     trackConfigs.forEach(tc => {
-      // Draw track label
       ctx.fillStyle = "#94a3b8";
       ctx.font = "bold 10px sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(tc.name, paddingLeft - 15, curY + tc.height / 2 + 3);
+      ctx.fillText(tc.name, TRACK_PADDING_LEFT - 15, curY + tc.height / 2 + 3);
 
-      // Track box
       ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
       ctx.lineWidth = 1;
-      ctx.strokeRect(paddingLeft, curY, plotWidth, tc.height);
+      ctx.strokeRect(TRACK_PADDING_LEFT, curY, plotWidth, tc.height);
 
       if (tc.type === "gene") {
-        const gene = tracks.gene_model || {};
-        const exons = gene.exons || [];
-        const minC = subCoords[0];
-        const maxC = subCoords[subCoords.length - 1];
-
-        // Backbone line
+        const exons = (tracks.gene_model || {}).exons || [];
         ctx.beginPath();
-        ctx.moveTo(paddingLeft, curY + tc.height / 2);
-        ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+        ctx.moveTo(TRACK_PADDING_LEFT, curY + tc.height / 2);
+        ctx.lineTo(TRACK_PADDING_LEFT + plotWidth, curY + tc.height / 2);
         ctx.strokeStyle = "#64748b";
         ctx.lineWidth = 2;
         ctx.stroke();
 
+        const span = Math.max(1, maxC - minC);
         exons.forEach(ex => {
           if (ex.end >= minC && ex.start <= maxC) {
-            const x1 = paddingLeft + ((Math.max(minC, ex.start) - minC) / (maxC - minC)) * plotWidth;
-            const x2 = paddingLeft + ((Math.min(maxC, ex.end) - minC) / (maxC - minC)) * plotWidth;
+            const x1 = TRACK_PADDING_LEFT + ((Math.max(minC, ex.start) - minC) / span) * plotWidth;
+            const x2 = TRACK_PADDING_LEFT + ((Math.min(maxC, ex.end) - minC) / span) * plotWidth;
             const ew = Math.max(8, x2 - x1);
-            
-            ctx.fillStyle = ex.skipped ? "#ef4444" : (ex.is_enhancer ? "#10b981" : (ex.is_promoter ? "#8b5cf6" : "#0284c7"));
+
+            ctx.fillStyle = getExonColor(ex);
             ctx.fillRect(x1, curY + 8, ew, tc.height - 16);
             ctx.fillStyle = "#ffffff";
             ctx.font = "bold 8px sans-serif";
@@ -2114,104 +2156,73 @@ __BENCHMARK_JSON_PAYLOAD__
         });
       } else {
         const signalData = tracks[tc.key] || {};
-        const refVals = (signalData.ref || []).slice(startIdx, endIdx);
-        const altVals = (signalData.alt || []).slice(startIdx, endIdx);
-        const maxVal = Math.max(1, ...refVals, ...altVals);
-
-        function getY(val) {
-          return curY + tc.height - (val / maxVal) * (tc.height - 10) - 5;
+        const refVals = signalData.ref || [];
+        const altVals = signalData.alt || [];
+        let maxVal = 1;
+        for (let i = 0; i < visibleCount; i++) {
+          if (refVals[i] > maxVal) maxVal = refVals[i];
+          if (altVals[i] > maxVal) maxVal = altVals[i];
         }
 
         if (showDeltaTracks) {
-          // Render Differential Delta Track (Alt - Ref)
+          strokeTrackCurve(
+            (i) => curY + tc.height / 2 - ((altVals[i] - refVals[i]) / maxVal) * (tc.height / 2 - 8),
+            "#fbbf24",
+            2
+          );
           ctx.beginPath();
-          for (let i = 0; i < subCoords.length; i++) {
-            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
-            const delta = altVals[i] - refVals[i];
-            const normDelta = (delta / maxVal) * (tc.height / 2 - 8);
-            const py = curY + tc.height / 2 - normDelta;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.strokeStyle = "#fbbf24";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // Zero axis line
-          ctx.beginPath();
-          ctx.moveTo(paddingLeft, curY + tc.height / 2);
-          ctx.lineTo(paddingLeft + plotWidth, curY + tc.height / 2);
+          ctx.moveTo(TRACK_PADDING_LEFT, curY + tc.height / 2);
+          ctx.lineTo(TRACK_PADDING_LEFT + plotWidth, curY + tc.height / 2);
           ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
           ctx.setLineDash([2, 2]);
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          // Render Ref Curve
-          ctx.beginPath();
-          for (let i = 0; i < subCoords.length; i++) {
-            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
-            const py = getY(refVals[i]);
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.strokeStyle = tc.colRef;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-
-          // Render Alt Curve
-          ctx.beginPath();
-          for (let i = 0; i < subCoords.length; i++) {
-            const px = paddingLeft + (i / (subCoords.length - 1)) * plotWidth;
-            const py = getY(altVals[i]);
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.strokeStyle = tc.colAlt;
-          ctx.lineWidth = 1.8;
-          ctx.setLineDash([4, 3]);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          const toY = (val) => curY + tc.height - (val / maxVal) * (tc.height - 10) - 5;
+          strokeTrackCurve((i) => toY(refVals[i]), tc.colRef, 1.8);
+          strokeTrackCurve((i) => toY(altVals[i]), tc.colAlt, 1.8, [4, 3]);
         }
       }
 
       curY += tc.height + 6;
     });
 
-    // Genomic Coordinate axis at bottom
     ctx.fillStyle = "#94a3b8";
     ctx.font = "9px monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`${subCoords[0]} bp`, paddingLeft, curY + 12);
+    ctx.fillText(`${minC} bp`, TRACK_PADDING_LEFT, curY + 12);
     ctx.textAlign = "right";
-    ctx.fillText(`${subCoords[subCoords.length - 1]} bp`, paddingLeft + plotWidth, curY + 12);
+    ctx.fillText(`${maxC} bp`, TRACK_PADDING_LEFT + plotWidth, curY + 12);
   }
 
   // Crosshair tracking on tracks canvas
   const tracksCanvas = document.getElementById("tracksCanvas");
+  const tracksCoordDisplay = document.getElementById("tracksCoordDisplay");
+  let lastTrackCoordText = "";
   tracksCanvas.addEventListener("mousemove", (e) => {
     const rect = tracksCanvas.getBoundingClientRect();
     const mx = (e.clientX - rect.left) * (tracksCanvas.width / rect.width);
-    const paddingLeft = 140;
-    const paddingRight = 30;
-    const plotWidth = tracksCanvas.width - paddingLeft - paddingRight;
+    const plotWidth = tracksCanvas.width - TRACK_PADDING_LEFT - TRACK_PADDING_RIGHT;
 
-    if (mx >= paddingLeft && mx <= paddingLeft + plotWidth) {
+    if (mx >= TRACK_PADDING_LEFT && mx <= TRACK_PADDING_LEFT + plotWidth) {
       const coords = activeCase.tracks?.coordinates || [];
       if (coords.length === 0) return;
-      const visibleCount = Math.max(10, Math.floor((zoomPercent / 100) * coords.length));
-      const subCoords = coords.slice(0, visibleCount);
-      if (subCoords.length === 0) return;
-      const frac = (mx - paddingLeft) / plotWidth;
-      const idx = Math.min(subCoords.length - 1, Math.floor(frac * subCoords.length));
-      const pos = subCoords[idx];
+      const visibleCount = getVisibleTrackCount(coords);
+      const frac = (mx - TRACK_PADDING_LEFT) / plotWidth;
+      const idx = Math.min(visibleCount - 1, Math.floor(frac * visibleCount));
+      const pos = coords[idx];
       const chromLabel = String(activeCase.chromosome || "").replace(/^chr/i, "");
       const chromPrefix = chromLabel ? `chr${chromLabel}:` : "";
-      document.getElementById("tracksCoordDisplay").textContent = `Genomic Position: ${chromPrefix}${pos} bp`;
+      const nextText = `Genomic Position: ${chromPrefix}${pos} bp`;
+      if (nextText !== lastTrackCoordText) {
+        lastTrackCoordText = nextText;
+        tracksCoordDisplay.textContent = nextText;
+      }
     }
   });
 
   // 5. Interactive Sashimi Splicing Studio
-  function renderSashimi() {
+  function renderSashimiCanvas() {
     const canvas = document.getElementById("sashimiCanvas");
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
@@ -2234,7 +2245,6 @@ __BENCHMARK_JSON_PAYLOAD__
 
     const exonY = h - 45;
 
-    // Draw Intron Backbone
     ctx.beginPath();
     ctx.moveTo(50, exonY + 12);
     ctx.lineTo(w - 50, exonY + 12);
@@ -2242,7 +2252,6 @@ __BENCHMARK_JSON_PAYLOAD__
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Draw Exons
     exons.forEach(ex => {
       ctx.fillStyle = ex.isSkipped ? "#ef4444" : "#0284c7";
       ctx.fillRect(ex.start, exonY, ex.end - ex.start, 24);
@@ -2258,64 +2267,69 @@ __BENCHMARK_JSON_PAYLOAD__
       }
     });
 
-    // Helper for Bezier junction arcs
-    function drawArc(startX, endX, kVal, isAberrant, label) {
+    function drawArc(startX, endX, kVal, { isAberrant = false } = {}) {
       const midX = (startX + endX) / 2;
       const arcHeight = Math.min(130, Math.max(20, kVal * 0.7)) * sashimiArcScale;
       const cpY = exonY - arcHeight;
+      const color = isAberrant ? "#f43f5e" : "#38bdf8";
 
       ctx.beginPath();
       ctx.moveTo(startX, exonY);
       ctx.quadraticCurveTo(midX, cpY, endX, exonY);
-      ctx.strokeStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.strokeStyle = color;
       ctx.lineWidth = Math.min(6, Math.max(1.5, kVal / 25));
       ctx.stroke();
 
-      // Label at apex
-      ctx.fillStyle = isAberrant ? "#f43f5e" : "#38bdf8";
+      ctx.fillStyle = color;
       ctx.font = "bold 9px monospace";
       ctx.textAlign = "center";
       ctx.fillText(`k=${kVal.toFixed(1)}`, midX, cpY - 4);
     }
 
-    // Draw Canonical Arcs
     canonicalJuncs.forEach((j, idx) => {
       const k = isAltState ? j.k_alt : j.k_ref;
-      if (idx === 0) drawArc(180, 240, k, false, j.name);
-      else if (idx === 1) drawArc(340, 400, k, false, j.name);
+      if (idx === 0) drawArc(180, 240, k);
+      else if (idx === 1) drawArc(340, 400, k);
     });
 
-    // Draw Aberrant Skipping Arc
     aberrantJuncs.forEach(j => {
       const k = isAltState ? j.k_alt : j.k_ref;
-      drawArc(180, 400, k, true, j.name);
+      drawArc(180, 400, k, { isAberrant: true });
     });
+  }
 
-    // Populate Junction Breakdown Table
+  function renderSashimiTable() {
     const tableBody = document.getElementById("sashimiJunctionsTableBody");
-    if (tableBody) {
-      tableBody.innerHTML = "";
-      const allJuncs = [
-        ...canonicalJuncs.map(j => ({ ...j, type: "Canonical", isAberrant: false })),
-        ...aberrantJuncs.map(j => ({ ...j, type: "Aberrant / Cryptic", isAberrant: true }))
-      ];
-      allJuncs.forEach(j => {
-        const tr = document.createElement("tr");
-        const kRef = Number(j.k_ref ?? 0);
-        const kAlt = Number(j.k_alt ?? 0);
-        const dk = (kAlt - kRef).toFixed(1);
-        const dkStr = kAlt >= kRef ? `+${dk}` : `${dk}`;
-        const dkColor = j.isAberrant ? "var(--accent-coral)" : (kAlt < kRef ? "var(--accent-gold)" : "var(--accent-blue)");
-        tr.innerHTML = `
-          <td style="font-weight:600;">${escapeHtml(j.name || "Junction")}</td>
-          <td><span class="badge ${j.isAberrant ? 'badge-severe' : 'badge-benign'}" style="font-size:0.7rem;">${escapeHtml(j.type)}</span></td>
-          <td style="font-family:monospace;">${kRef.toFixed(1)}</td>
-          <td style="font-family:monospace;">${kAlt.toFixed(1)}</td>
-          <td style="font-family:monospace; color:${dkColor}; font-weight:700;">${dkStr}</td>
-        `;
-        tableBody.appendChild(tr);
-      });
-    }
+    if (!tableBody) return;
+    tableBody.innerHTML = "";
+
+    const splicing = activeCase.splicing || {};
+    const canonicalJuncs = splicing.canonical_junctions || [];
+    const aberrantJuncs = splicing.aberrant_junctions || [];
+    const allJuncs = [
+      ...canonicalJuncs.map(j => ({ ...j, type: "Canonical", isAberrant: false })),
+      ...aberrantJuncs.map(j => ({ ...j, type: "Aberrant / Cryptic", isAberrant: true }))
+    ];
+    const fragment = document.createDocumentFragment();
+    allJuncs.forEach(j => {
+      const tr = document.createElement("tr");
+      const kRef = Number(j.k_ref ?? 0);
+      const kAlt = Number(j.k_alt ?? 0);
+      const dk = (kAlt - kRef).toFixed(1);
+      const dkStr = kAlt >= kRef ? `+${dk}` : `${dk}`;
+      let dkColor = "var(--accent-blue)";
+      if (j.isAberrant) dkColor = "var(--accent-coral)";
+      else if (kAlt < kRef) dkColor = "var(--accent-gold)";
+      tr.innerHTML = `
+        <td style="font-weight:600;">${escapeHtml(j.name || "Junction")}</td>
+        <td><span class="badge ${j.isAberrant ? 'badge-severe' : 'badge-benign'}" style="font-size:0.7rem;">${escapeHtml(j.type)}</span></td>
+        <td style="font-family:monospace;">${kRef.toFixed(1)}</td>
+        <td style="font-family:monospace;">${kAlt.toFixed(1)}</td>
+        <td style="font-family:monospace; color:${dkColor}; font-weight:700;">${dkStr}</td>
+      `;
+      fragment.appendChild(tr);
+    });
+    tableBody.appendChild(fragment);
   }
 
   // 6. In-Silico Mutagenesis (ISM) SeqLogo
@@ -2326,19 +2340,16 @@ __BENCHMARK_JSON_PAYLOAD__
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const ism = activeCase.ism || {};
-    const seq = ism.ref_sequence || "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG";
-    const posInWin = ism.position_in_window !== undefined ? ism.position_in_window : 18;
+    const { seq, posInWin } = getIsmWindow();
     const numBases = seq.length;
     const colW = w / numBases;
 
-    // Draw active motif footprint if selected
     if (activeMotifHighlight) {
       const spanStart = Math.max(0, posInWin - 5);
       const spanEnd = Math.min(numBases - 1, posInWin + 6);
       const startX = spanStart * colW;
       const spanW = (spanEnd - spanStart + 1) * colW;
-      
+
       ctx.fillStyle = "rgba(251, 191, 36, 0.12)";
       ctx.fillRect(startX, 2, spanW, h - 4);
       ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
@@ -2357,19 +2368,19 @@ __BENCHMARK_JSON_PAYLOAD__
     ctx.textAlign = "center";
 
     const baseColors = {
-      "A": "#10b981",
-      "C": "#0284c7",
-      "G": "#f59e0b",
-      "T": "#ef4444"
+      A: "#10b981",
+      C: "#0284c7",
+      G: "#f59e0b",
+      T: "#ef4444"
     };
 
     for (let i = 0; i < numBases; i++) {
       const b = seq[i];
       const cx = i * colW + colW / 2;
       const offset = i - posInWin;
-      const isTarget = (i === posInWin);
-      const isSelected = (offset === selectedSeqOffset && !isTarget);
-      const isHovered = (offset === hoverSeqOffset && !isTarget && !isSelected);
+      const isTarget = i === posInWin;
+      const isSelected = offset === selectedSeqOffset && !isTarget;
+      const isHovered = offset === hoverSeqOffset && !isTarget && !isSelected;
 
       if (isTarget) {
         ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
@@ -2394,10 +2405,10 @@ __BENCHMARK_JSON_PAYLOAD__
       if (isTarget) {
         ctx.fillStyle = "#f43f5e";
         ctx.font = "bold 9px monospace";
-        ctx.fillText(isAltState ? `Alt:${activeCase.alt || 'MUT'}` : `Ref:${activeCase.ref || 'REF'}`, cx, h - 6);
+        ctx.fillText(isAltState ? `Alt:${activeCase.alt || "MUT"}` : `Ref:${activeCase.ref || "REF"}`, cx, h - 6);
         ctx.font = "bold 14px monospace";
       } else if (isSelected) {
-        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent-blue").trim() || "#38bdf8";
+        ctx.fillStyle = resolvedAccentBlue;
         ctx.font = "bold 8px monospace";
         ctx.fillText(`${offset > 0 ? "+" : ""}${offset}`, cx, h - 6);
         ctx.font = "bold 14px monospace";
@@ -2405,24 +2416,21 @@ __BENCHMARK_JSON_PAYLOAD__
     }
   }
 
-  // Global Render All Panels
   function renderAll() {
     renderGauge();
     renderRadar();
     renderTracks();
-    renderSashimi();
+    renderSashimiCanvas();
     renderSeqLogo();
+    request3DRender();
   }
 
-  // Initialization
   window.addEventListener("load", () => {
     populateCaseSelector();
     updateCaseIdentity();
     init3D();
     renderAll();
   });
-
-  window.addEventListener("resize", renderAll);
 
 })();
 </script>

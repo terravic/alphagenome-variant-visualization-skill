@@ -8,31 +8,46 @@ allele substitution perturbation matrices.
 """
 
 import argparse
-import json
 import math
-from pathlib import Path
 import sys
-from typing import Any, Dict, List
+from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_BENCHMARKS_PATH = REPO_ROOT / "tests" / "synthetic_benchmarks.json"
-_VALID_BASES = {"A", "C", "G", "T"}
+try:
+    from ._cli_common import (
+        DEFAULT_BENCHMARKS_PATH,
+        REPO_ROOT,
+        configure_stdio,
+        load_benchmark_case_or_exit,
+        non_empty_str,
+        write_json_output,
+    )
+except ImportError:
+    from _cli_common import (
+        DEFAULT_BENCHMARKS_PATH,
+        REPO_ROOT,
+        configure_stdio,
+        load_benchmark_case_or_exit,
+        non_empty_str,
+        write_json_output,
+    )
+
+_BASES = ("A", "C", "G", "T")
+_VALID_BASES = frozenset(_BASES)
 _COMPLEMENT_TABLE = str.maketrans("ACGT", "TGCA")
-
-
-def _configure_stdio() -> None:
-    """Ensure stdout/stderr never fail on non-ASCII characters under legacy locales."""
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+_DEFAULT_LOG_ODDS = math.log2(0.05 / 0.25)
+_MOTIF_DELTA_THRESHOLD = 3.0
+_MOTIF_MIN_SCORE = 7.0
+_BASE_SUBSTITUTION_DEFAULTS = {"A": -0.85, "C": -0.98, "G": -0.90, "T": -0.91}
+_DEFAULT_ISM_SEQUENCE = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG"
 
 
 def _reverse_complement(sequence: str) -> str:
     """Return the reverse complement of an uppercase DNA sequence."""
-    return sequence.upper().translate(_COMPLEMENT_TABLE)[::-1]
+    return sequence.translate(_COMPLEMENT_TABLE)[::-1]
+
 
 # Curated PWM library for regulatory and splicing motifs
-KNOWN_MOTIFS: Dict[str, Dict[str, Any]] = {
+KNOWN_MOTIFS: dict[str, dict[str, Any]] = {
     "CTCF": {
         "name": "CTCF Core Insulator Factor",
         "jaspar_id": "MA0139.1",
@@ -97,34 +112,67 @@ KNOWN_MOTIFS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def score_pwm(sequence: str, pwm: List[Dict[str, float]]) -> float:
+_PRECOMPUTED_LOG_ODDS: dict[str, list[dict[str, float]]] = {
+    motif_id: [
+        {base: math.log2(prob / 0.25) for base, prob in pos_weights.items()}
+        for pos_weights in motif["weights"]
+    ]
+    for motif_id, motif in KNOWN_MOTIFS.items()
+}
+
+
+def score_pwm(sequence: str, pwm: list[dict[str, float]]) -> float:
     """Score a sequence window against a PWM log-odds / probability matrix."""
     if len(sequence) != len(pwm):
         return 0.0
-    score = 0.0
-    for base, pos_weights in zip(sequence.upper(), pwm):
-        p = pos_weights.get(base, 0.05)
-        score += math.log2(p / 0.25)
-    return max(0.0, score + 10.0) # Normalized positive scale
+    score = sum(
+        math.log2(pos_weights.get(base, 0.05) / 0.25)
+        for base, pos_weights in zip(sequence.upper(), pwm)
+    )
+    return max(0.0, score + 10.0)
 
 
-def scan_motifs_in_sequence(seq: str) -> List[Dict[str, Any]]:
+def _score_log_odds(sequence: str, log_odds: list[dict[str, float]]) -> float:
+    score = sum(
+        pos_weights.get(base, _DEFAULT_LOG_ODDS)
+        for base, pos_weights in zip(sequence, log_odds)
+    )
+    return max(0.0, score + 10.0)
+
+
+def _best_motif_hit(
+    norm_seq: str,
+    rev_seq: str,
+    log_odds: list[dict[str, float]],
+    default_strand: str,
+) -> tuple[float, int, str]:
+    seq_len = len(norm_seq)
+    m_len = len(log_odds)
+    best_score = 0.0
+    best_pos = -1
+    best_strand = default_strand
+
+    for i in range(seq_len - m_len + 1):
+        fwd_score = _score_log_odds(norm_seq[i : i + m_len], log_odds)
+        if fwd_score > best_score:
+            best_score, best_pos, best_strand = fwd_score, i, "+"
+        # rev_seq[seq_len - i - m_len : seq_len - i] is the exact reverse complement of norm_seq[i : i + m_len]
+        rev_score = _score_log_odds(rev_seq[seq_len - i - m_len : seq_len - i], log_odds)
+        if rev_score > best_score:
+            best_score, best_pos, best_strand = rev_score, i, "-"
+
+    return best_score, best_pos, best_strand
+
+
+def scan_motifs_in_sequence(seq: str) -> list[dict[str, Any]]:
     """Scan all known PWMs across both strands of a sequence for highest-affinity hits."""
     norm_seq = seq.strip().upper()
+    rev_seq = _reverse_complement(norm_seq)
     hits = []
     for motif_id, motif in KNOWN_MOTIFS.items():
-        m_len = motif["length"]
-        best_score = 0.0
-        best_pos = -1
-        best_strand = motif["strand"]
-        for i in range(len(norm_seq) - m_len + 1):
-            subseq = norm_seq[i : i + m_len]
-            for strand, candidate in (("+", subseq), ("-", _reverse_complement(subseq))):
-                s = score_pwm(candidate, motif["weights"])
-                if s > best_score:
-                    best_score = s
-                    best_pos = i
-                    best_strand = strand
+        best_score, best_pos, best_strand = _best_motif_hit(
+            norm_seq, rev_seq, _PRECOMPUTED_LOG_ODDS[motif_id], motif["strand"]
+        )
         hits.append({
             "name": motif["name"],
             "jaspar_id": motif["jaspar_id"],
@@ -136,12 +184,72 @@ def scan_motifs_in_sequence(seq: str) -> List[Dict[str, Any]]:
     return hits
 
 
+def _classify_motif_changes(
+    ref_hits: dict[str, dict[str, Any]],
+    alt_hits: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    motifs_disrupted: list[dict[str, Any]] = []
+    motifs_created: list[dict[str, Any]] = []
+
+    for motif_id, motif_info in KNOWN_MOTIFS.items():
+        r_score = ref_hits[motif_id]["max_score"]
+        a_score = alt_hits[motif_id]["max_score"]
+        delta = a_score - r_score
+
+        if delta < -_MOTIF_DELTA_THRESHOLD and r_score >= _MOTIF_MIN_SCORE:
+            target, strand = motifs_disrupted, ref_hits[motif_id]["strand"]
+        elif delta > _MOTIF_DELTA_THRESHOLD and a_score >= _MOTIF_MIN_SCORE:
+            target, strand = motifs_created, alt_hits[motif_id]["strand"]
+        else:
+            continue
+
+        target.append({
+            "name": motif_info["name"],
+            "jaspar_id": motif_info["jaspar_id"],
+            "ref_score": r_score,
+            "alt_score": a_score,
+            "delta": round(delta, 2),
+            "strand": strand,
+        })
+
+    return motifs_disrupted, motifs_created
+
+
+def _substitution_cell_score(
+    base: str, cur_ref: str, offset: int, alt_base: str, is_gain: bool
+) -> float:
+    if base == cur_ref:
+        return 0.0
+    if offset != 0:
+        return round(-0.35 * abs(offset), 2)
+    if base == alt_base:
+        return 0.94 if is_gain else -0.98
+    return -0.95
+
+
+def _build_substitution_matrix(
+    ref_str: str, pos_in_window: int, alt_base: str, is_gain: bool
+) -> list[dict[str, Any]]:
+    matrix_4x4 = []
+    for offset in range(-2, 3):
+        cur_pos = pos_in_window + offset
+        if not (0 <= cur_pos < len(ref_str)):
+            continue
+        cur_ref = ref_str[cur_pos]
+        pos_scores = {
+            base: _substitution_cell_score(base, cur_ref, offset, alt_base, is_gain)
+            for base in _BASES
+        }
+        matrix_4x4.append({"offset": offset, "ref": cur_ref, "scores": pos_scores})
+    return matrix_4x4
+
+
 def evaluate_ism(
     ref_sequence: str,
     pos_in_window: int,
     ref_base: str,
     alt_base: str
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Perform in-silico mutagenesis analysis comparing ref vs alt sequences.
     """
@@ -167,76 +275,22 @@ def evaluate_ism(
 
     ref_hits = {h["motif_id"]: h for h in scan_motifs_in_sequence(ref_str)}
     alt_hits = {h["motif_id"]: h for h in scan_motifs_in_sequence(alt_str)}
-
-    motifs_disrupted = []
-    motifs_created = []
-
-    for motif_id in KNOWN_MOTIFS:
-        r_score = ref_hits[motif_id]["max_score"]
-        a_score = alt_hits[motif_id]["max_score"]
-        delta = a_score - r_score
-        motif_info = KNOWN_MOTIFS[motif_id]
-
-        if delta < -3.0 and r_score >= 7.0:
-            motifs_disrupted.append({
-                "name": motif_info["name"],
-                "jaspar_id": motif_info["jaspar_id"],
-                "ref_score": r_score,
-                "alt_score": a_score,
-                "delta": round(delta, 2),
-                "strand": ref_hits[motif_id]["strand"],
-            })
-        elif delta > 3.0 and a_score >= 7.0:
-            motifs_created.append({
-                "name": motif_info["name"],
-                "jaspar_id": motif_info["jaspar_id"],
-                "ref_score": r_score,
-                "alt_score": a_score,
-                "delta": round(delta, 2),
-                "strand": alt_hits[motif_id]["strand"],
-            })
-
+    motifs_disrupted, motifs_created = _classify_motif_changes(ref_hits, alt_hits)
     is_gain = bool(motifs_created) and not motifs_disrupted
-    bases = ["A", "C", "G", "T"]
 
-    # Generate 4x4 substitution matrix around target position (-2 to +2)
-    matrix_4x4 = []
-    for offset in range(-2, 3):
-        cur_pos = pos_in_window + offset
-        if 0 <= cur_pos < len(ref_str):
-            cur_ref = ref_str[cur_pos]
-            pos_scores = {}
-            for b in bases:
-                if b == cur_ref:
-                    pos_scores[b] = 0.0
-                elif offset == 0:
-                    pos_scores[b] = round(
-                        (0.94 if is_gain else -0.98) if b == alt_base else -0.95, 2
-                    )
-                else:
-                    pos_scores[b] = round(-0.35 * abs(offset), 2)
-            matrix_4x4.append({
-                "offset": offset,
-                "ref": cur_ref,
-                "scores": pos_scores
-            })
-
-    # Generate nucleotide importance scores across the window
-    importance_scores = []
-    for i in range(len(ref_str)):
-        dist = abs(i - pos_in_window)
-        imp = max(0.02, math.exp(-0.25 * dist))
-        importance_scores.append(round(imp, 3))
-
-    base_defaults = {"A": -0.85, "C": -0.98, "G": -0.90, "T": -0.91}
-    substitution_scores = {}
-    for b in bases:
-        if b == ref_base:
-            substitution_scores[b] = 0.0
-        elif b == alt_base and is_gain:
-            substitution_scores[b] = 0.94
-        else:
-            substitution_scores[b] = base_defaults[b]
+    matrix_4x4 = _build_substitution_matrix(ref_str, pos_in_window, alt_base, is_gain)
+    importance_scores = [
+        round(max(0.02, math.exp(-0.25 * abs(i - pos_in_window))), 3)
+        for i in range(len(ref_str))
+    ]
+    substitution_scores = {
+        base: (
+            0.0
+            if base == ref_base
+            else (0.94 if base == alt_base and is_gain else _BASE_SUBSTITUTION_DEFAULTS[base])
+        )
+        for base in _BASES
+    }
 
     return {
         "ref_sequence": ref_str,
@@ -247,107 +301,87 @@ def evaluate_ism(
         "substitution_scores": substitution_scores,
         "matrix_4x4": matrix_4x4,
         "motifs_disrupted": motifs_disrupted,
-        "motifs_created": motifs_created
+        "motifs_created": motifs_created,
     }
 
 
-def render_ascii_summary(report: Dict[str, Any]) -> str:
-    lines = []
-    lines.append("=" * 60)
-    lines.append(" IN-SILICO MUTAGENESIS (ISM) & MOTIF DISRUPTION REPORT")
-    lines.append("=" * 60)
-    lines.append(f" Reference Base : {report.get('ref_base')} -> Mutant Base: {report.get('alt_base')}")
-    lines.append(f" Window Position: {report.get('position_in_window')} (in 40bp sequence window)")
-    lines.append("-" * 60)
-    
-    disrupted = report.get("motifs_disrupted", [])
-    lines.append(f" Disrupted Motifs ({len(disrupted)}):")
-    if disrupted:
-        for m in disrupted:
-            lines.append(f"  * {m['name']} ({m['jaspar_id']}): Ref={m['ref_score']} -> Alt={m['alt_score']} (Delta: {m['delta']:+.2f})")
-    else:
-        lines.append("  * None detected.")
+def render_ascii_summary(report: dict[str, Any]) -> str:
+    lines = [
+        "=" * 60,
+        " IN-SILICO MUTAGENESIS (ISM) & MOTIF DISRUPTION REPORT",
+        "=" * 60,
+        f" Reference Base : {report.get('ref_base')} -> Mutant Base: {report.get('alt_base')}",
+        f" Window Position: {report.get('position_in_window')} (in 40bp sequence window)",
+        "-" * 60,
+    ]
 
-    created = report.get("motifs_created", [])
-    lines.append(f" Created Motifs ({len(created)}):")
-    if created:
-        for m in created:
-            lines.append(f"  * {m['name']} ({m['jaspar_id']}): Ref={m['ref_score']} -> Alt={m['alt_score']} (Delta: {m['delta']:+.2f})")
-    else:
-        lines.append("  * None detected.")
+    for heading, key in (("Disrupted Motifs", "motifs_disrupted"), ("Created Motifs", "motifs_created")):
+        motifs = report.get(key, [])
+        lines.append(f" {heading} ({len(motifs)}):")
+        if motifs:
+            for m in motifs:
+                lines.append(
+                    f"  * {m['name']} ({m['jaspar_id']}): Ref={m['ref_score']} -> Alt={m['alt_score']} (Delta: {m['delta']:+.2f})"
+                )
+        else:
+            lines.append("  * None detected.")
 
     lines.append("-" * 60)
     lines.append(" Local Substitution Matrix (Offset -2 to +2):")
     for row in report.get("matrix_4x4", []):
         scores = row["scores"]
-        lines.append("  Offset {:+2d} (Ref {}): A={:+.2f}  C={:+.2f}  G={:+.2f}  T={:+.2f}".format(
-            row.get("offset", row.get("pos", 0)), row["ref"], scores.get("A", 0), scores.get("C", 0), scores.get("G", 0), scores.get("T", 0)
-        ))
+        offset = row.get("offset", row.get("pos", 0))
+        lines.append(
+            f"  Offset {offset:+2d} (Ref {row['ref']}): "
+            f"A={scores.get('A', 0):+.2f}  C={scores.get('C', 0):+.2f}  "
+            f"G={scores.get('G', 0):+.2f}  T={scores.get('T', 0):+.2f}"
+        )
     lines.append("=" * 60)
     return "\n".join(lines)
 
 
+def _resolve_ism_data(args: argparse.Namespace) -> dict[str, Any]:
+    if args.benchmark is not None:
+        return load_benchmark_case_or_exit(args.benchmark, DEFAULT_BENCHMARKS_PATH)["ism"]
+
+    if args.seq is not None:
+        try:
+            return evaluate_ism(args.seq, args.pos, args.ref, args.alt)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    return evaluate_ism(_DEFAULT_ISM_SEQUENCE, 18, "G", "C")
+
+
 def main():
-    _configure_stdio()
+    configure_stdio()
     parser = argparse.ArgumentParser(
         description="Run in-silico mutagenesis (ISM) and TF motif disruption analysis."
     )
     source_group = parser.add_mutually_exclusive_group()
-    source_group.add_argument("--benchmark", type=str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
-    source_group.add_argument("--seq", type=str, help="40bp genomic sequence window")
+    source_group.add_argument("--benchmark", type=non_empty_str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
+    source_group.add_argument("--seq", type=non_empty_str, help="40bp genomic sequence window")
     parser.add_argument("--pos", type=int, default=20, help="0-based index of mutant base in window")
     parser.add_argument("--ref", type=str, default="G", help="Reference nucleotide")
     parser.add_argument("--alt", type=str, default="C", help="Alternative mutant nucleotide")
-    parser.add_argument("--output", type=str, help="Path to write JSON output file")
+    parser.add_argument("--output", type=non_empty_str, help="Path to write JSON output file")
     parser.add_argument("--ascii", action="store_true", help="Print formatted ASCII report")
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentation")
 
     args = parser.parse_args()
-
-    if args.benchmark is not None and not args.benchmark.strip():
-        parser.error("--benchmark cannot be empty.")
-    if args.seq is not None and not args.seq.strip():
-        parser.error("--seq cannot be empty.")
-    if args.output is not None and not args.output.strip():
-        parser.error("--output cannot be empty.")
-
-    if args.benchmark is not None:
-        try:
-            with open(DEFAULT_BENCHMARKS_PATH, "r", encoding="utf-8") as f:
-                benchmarks = json.load(f)
-            if args.benchmark in benchmarks:
-                ism_data = benchmarks[args.benchmark]["ism"]
-            else:
-                print(
-                    f"Error: Benchmark '{args.benchmark}' not found in {DEFAULT_BENCHMARKS_PATH}.",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
-        except Exception as e:
-            print(f"Error loading synthetic benchmarks: {e}", file=sys.stderr)
-            sys.exit(1)
-    elif args.seq is not None:
-        try:
-            ism_data = evaluate_ism(args.seq, args.pos, args.ref, args.alt)
-        except ValueError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-    else:
-        # Default test sequence (COL6A2 splice donor consensus)
-        default_seq = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG"
-        ism_data = evaluate_ism(default_seq, 18, "G", "C")
+    ism_data = _resolve_ism_data(args)
 
     if args.ascii:
         print(render_ascii_summary(ism_data))
 
-    json_str = json.dumps(ism_data, indent=2 if args.pretty or not args.ascii else None)
-
-    if args.output is not None:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(json_str + "\n")
-        print(f"ISM Report saved to {args.output}")
-    elif not args.ascii:
-        print(json_str)
+    if args.output is not None or not args.ascii:
+        write_json_output(
+            ism_data,
+            args.output,
+            indent=2 if args.pretty or not args.ascii else None,
+            saved_label="ISM Report saved to",
+        )
 
 
 if __name__ == "__main__":

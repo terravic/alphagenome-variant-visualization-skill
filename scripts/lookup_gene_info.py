@@ -8,13 +8,23 @@ and strand orientations.
 """
 
 import argparse
-import json
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+try:
+    from ._cli_common import configure_stdio, non_empty_str, write_json_output
+except ImportError:
+    from _cli_common import configure_stdio, non_empty_str, write_json_output
+
+_REGULATORY_WINDOW_BP = 50_000
+_COORD_RE = re.compile(
+    r"^(?:chr)?([1-9]|1[0-9]|2[0-2]|X|Y|M|MT):(\d+)(?:-(\d+))?$",
+    re.IGNORECASE,
+)
 
 # Curated reference database for key benchmark and frequently queried genes
-CURATED_GENE_DB: Dict[str, Dict[str, Any]] = {
+CURATED_GENE_DB: dict[str, dict[str, Any]] = {
     "COL6A2": {
         "gene_symbol": "COL6A2",
         "gene_id": "ENSG00000142173",
@@ -137,14 +147,7 @@ CURATED_GENE_DB: Dict[str, Dict[str, Any]] = {
 }
 
 
-def _configure_stdio() -> None:
-    """Ensure stdout/stderr never fail on non-ASCII characters under legacy locales."""
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
-
-
-def lookup_by_symbol(symbol: str) -> Optional[Dict[str, Any]]:
+def lookup_by_symbol(symbol: str) -> dict[str, Any] | None:
     """Lookup gene metadata by standard HGNC symbol."""
     norm_symbol = symbol.strip().upper()
     if not norm_symbol:
@@ -153,31 +156,29 @@ def lookup_by_symbol(symbol: str) -> Optional[Dict[str, Any]]:
 
 
 def lookup_by_coordinate(
-    chrom: str, pos: int, end_pos: Optional[int] = None
-) -> List[Dict[str, Any]]:
+    chrom: str, pos: int, end_pos: int | None = None
+) -> list[dict[str, Any]]:
     """Lookup genes spanning or near a given genomic position or interval."""
     clean = chrom.strip()
     if not clean:
         return []
-    suffix = clean[3:] if clean.lower().startswith("chr") else clean
-    norm_chrom = f"chr{suffix.upper()}"
+    norm_chrom = f"chr{clean.lower().removeprefix('chr').upper()}"
     range_end = pos if end_pos is None else end_pos
     if pos < 1 or range_end < pos:
         return []
 
-    hits = []
-    for gene in CURATED_GENE_DB.values():
-        if gene["chromosome"] == norm_chrom:
-            # Check overlap with gene interval or 50kb regulatory window
-            if gene["start"] - 50000 <= range_end and pos <= gene["end"] + 50000:
-                hits.append(gene)
-    return hits
+    return [
+        gene
+        for gene in CURATED_GENE_DB.values()
+        if gene["chromosome"] == norm_chrom
+        and gene["start"] - _REGULATORY_WINDOW_BP <= range_end
+        and pos <= gene["end"] + _REGULATORY_WINDOW_BP
+    ]
 
 
-def parse_coordinate_string(coord_str: str) -> Optional[tuple]:
+def parse_coordinate_string(coord_str: str) -> tuple[str, int, int] | None:
     """Parse string format such as 'chr21:46126238', '17:7675148', or 'chr21:46126000-46127000'."""
-    pattern = r"^(?:chr)?([1-9]|1[0-9]|2[0-2]|X|Y|M|MT):(\d+)(?:-(\d+))?$"
-    match = re.match(pattern, coord_str.strip(), re.IGNORECASE)
+    match = _COORD_RE.match(coord_str.strip())
     if not match:
         return None
 
@@ -189,65 +190,53 @@ def parse_coordinate_string(coord_str: str) -> Optional[tuple]:
     return chrom, start_pos, end_pos
 
 
+def _build_lookup_result(args: argparse.Namespace) -> dict[str, Any]:
+    if args.gene is not None:
+        hit = lookup_by_symbol(args.gene)
+        if hit:
+            return {"query": args.gene, "found": True, "gene": hit}
+        return {
+            "query": args.gene,
+            "found": False,
+            "message": f"Gene symbol '{args.gene}' not found in local index.",
+        }
+
+    if args.coord is not None:
+        coord_parsed = parse_coordinate_string(args.coord)
+        if not coord_parsed:
+            print(f"Error: Invalid coordinate format: '{args.coord}'.", file=sys.stderr)
+            sys.exit(1)
+        chrom, start, end = coord_parsed
+        hits = lookup_by_coordinate(chrom, start, end)
+        return {
+            "query": args.coord,
+            "chromosome": chrom,
+            "position": start,
+            "end": end,
+            "found": len(hits) > 0,
+            "genes": hits,
+        }
+
+    return {
+        "available_genes": list(CURATED_GENE_DB.keys()),
+        "count": len(CURATED_GENE_DB),
+    }
+
+
 def main():
-    _configure_stdio()
+    configure_stdio()
     parser = argparse.ArgumentParser(
         description="Lookup gene, transcript, and exon structure metadata."
     )
     query_group = parser.add_mutually_exclusive_group()
-    query_group.add_argument("--gene", type=str, help="Gene symbol (e.g. COL6A2, TP53, HBA2)")
-    query_group.add_argument("--coord", type=str, help="Genomic coordinate (e.g. chr21:46126238)")
-    parser.add_argument("--output", type=str, help="Path to write JSON output file")
+    query_group.add_argument("--gene", type=non_empty_str, help="Gene symbol (e.g. COL6A2, TP53, HBA2)")
+    query_group.add_argument("--coord", type=non_empty_str, help="Genomic coordinate (e.g. chr21:46126238)")
+    parser.add_argument("--output", type=non_empty_str, help="Path to write JSON output file")
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentations")
 
     args = parser.parse_args()
-
-    if args.output is not None and not args.output.strip():
-        parser.error("--output cannot be empty.")
-    if args.gene is not None and not args.gene.strip():
-        parser.error("--gene cannot be empty.")
-    if args.coord is not None and not args.coord.strip():
-        parser.error("--coord cannot be empty.")
-
-    results: Dict[str, Any] = {}
-
-    if args.gene is not None:
-        hit = lookup_by_symbol(args.gene)
-        if hit:
-            results["query"] = args.gene
-            results["found"] = True
-            results["gene"] = hit
-        else:
-            results["query"] = args.gene
-            results["found"] = False
-            results["message"] = f"Gene symbol '{args.gene}' not found in local index."
-    elif args.coord is not None:
-        coord_parsed = parse_coordinate_string(args.coord)
-        if coord_parsed:
-            chrom, start, end = coord_parsed
-            hits = lookup_by_coordinate(chrom, start, end)
-            results["query"] = args.coord
-            results["chromosome"] = chrom
-            results["position"] = start
-            results["end"] = end
-            results["found"] = len(hits) > 0
-            results["genes"] = hits
-        else:
-            print(f"Error: Invalid coordinate format: '{args.coord}'.", file=sys.stderr)
-            sys.exit(1)
-    else:
-        # Dump entire catalog summary
-        results["available_genes"] = list(CURATED_GENE_DB.keys())
-        results["count"] = len(CURATED_GENE_DB)
-
-    json_str = json.dumps(results, indent=2 if args.pretty else None)
-
-    if args.output is not None:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(json_str + "\n")
-        print(f"Results written to {args.output}")
-    else:
-        print(json_str)
+    results = _build_lookup_result(args)
+    write_json_output(results, args.output, indent=2 if args.pretty else None)
 
 
 if __name__ == "__main__":

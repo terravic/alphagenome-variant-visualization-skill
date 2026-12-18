@@ -322,13 +322,13 @@ seq_window = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG"
 ism_results = evaluate_ism(seq_window, pos_in_window=18, ref_base="G", alt_base="C")
 
 # Step 4: Quantify Splicing
-with open("examples/sample_variant_upload.json") as f:
+with open("examples/sample_variant_upload.json", "r", encoding="utf-8") as f:
     payload = json.load(f)
 splicing_results = analyze_splicing_event(payload["splicing"])
 
 # Step 5: Compile Standalone HTML Dashboard
 html_output = build_dashboard(payload, default_case="upload_HBB_cryptic_pseudoexon")
-with open("ui/alphagenome_dashboard.html", "w") as f:
+with open("ui/alphagenome_dashboard.html", "w", encoding="utf-8") as f:
     f.write(html_output)
 
 print("Pipeline execution complete. Dashboard generated at ui/alphagenome_dashboard.html")
@@ -375,27 +375,9 @@ python3 tests/test_scripts.py
 python3 -m unittest discover -s tests -p "test_*.py"
 ```
 
-### Verified Test Cases
+### Verified Test Coverage
 
-The test suite validates 9 modular test cases:
-1. `test_lookup_gene_info_symbol`: Verifies Ensembl gene, transcript, and exon structure lookup for *COL6A2*, *TP53*, and *HBB*.
-2. `test_lookup_gene_info_coordinates`: Verifies coordinate string parsing and range lookups.
-3. `test_resolve_ontology_terms`: Verifies tissue, cell line, and CURIE mapping across UBERON, CL, and EFO.
-4. `test_interpret_splicing`: Verifies Delta PSI calculation, junction shift detection, and NMD trigger predictions.
-5. `test_analyze_ism`: Verifies in-silico mutagenesis sequence analysis, substitution matrices, and PWM motif scanning.
-6. `test_visualize_tracks_and_radar`: Verifies static figure rendering for epigenomic tracks and radar charts.
-7. `test_dashboard_generation_multicase`: Verifies full HTML dashboard compilation from multi-case benchmark suites.
-8. `test_dashboard_generation_custom_upload`: Verifies HTML dashboard generation from external single-case upload payloads.
-9. `test_sample_variant_upload_payload_completeness`: Verifies that `examples/sample_variant_upload.json` satisfies all schema requirements across all 6 dashboard panels.
-
-Expected output:
-```text
-.........
-----------------------------------------------------------------------
-Ran 9 tests in 1.950s
-
-OK
-```
+The test suite verifies gene and coordinate lookups, ontology resolution, splicing interpretation, ISM motif scanning, static plot rendering, dashboard compilation (including security, theme selector, and fail-closed checks), cross-platform UTF-8/BOM CLI handling, and package metadata builds.
 
 ---
 

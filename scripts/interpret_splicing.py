@@ -8,6 +8,7 @@ consequences such as nonsense-mediated decay (NMD) and frameshifts.
 """
 
 import argparse
+import math
 import sys
 from typing import Any
 
@@ -54,6 +55,30 @@ _DEFAULT_SPLICING_PAYLOAD: dict[str, Any] = {
 }
 
 
+def _as_float(value: Any, field: str, default: float = 0.0) -> float:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"Field '{field}' must be a finite number.")
+    return float(value)
+
+
+def _as_dict_list(value: Any, field: str) -> list[dict[str, Any]]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ValueError(f"Field '{field}' must be a list of JSON objects.")
+    return value
+
+
+def _as_str(value: Any, field: str, default: str = "") -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ValueError(f"Field '{field}' must be a string.")
+    return value
+
+
 def _compute_psi(
     splicing_data: dict[str, Any],
     ref_canon: float,
@@ -61,11 +86,22 @@ def _compute_psi(
     ref_aberrant: float,
     alt_aberrant: float,
 ) -> tuple[float, float, float]:
-    if "psi_ref" in splicing_data and "psi_alt" in splicing_data:
-        psi_ref = splicing_data["psi_ref"]
-        psi_alt = splicing_data["psi_alt"]
-        delta_psi = splicing_data.get("delta_psi", psi_alt - psi_ref)
+    raw_psi_ref = splicing_data.get("psi_ref")
+    raw_psi_alt = splicing_data.get("psi_alt")
+    if raw_psi_ref is not None and raw_psi_alt is not None:
+        psi_ref = _as_float(raw_psi_ref, "psi_ref")
+        psi_alt = _as_float(raw_psi_alt, "psi_alt")
+        raw_delta_psi = splicing_data.get("delta_psi")
+        delta_psi = (
+            psi_alt - psi_ref
+            if raw_delta_psi is None
+            else _as_float(raw_delta_psi, "delta_psi")
+        )
         return psi_ref, psi_alt, delta_psi
+    if raw_psi_ref is not None:
+        _as_float(raw_psi_ref, "psi_ref")
+    if raw_psi_alt is not None:
+        _as_float(raw_psi_alt, "psi_alt")
 
     denom_ref = ref_canon + ref_aberrant
     denom_alt = alt_canon + alt_aberrant
@@ -101,15 +137,18 @@ def analyze_splicing_event(
     """
     Process raw junction metrics and splice site shifts to classify splicing impact.
     """
-    gene = splicing_data.get("gene", "Unknown")
-    canonical_juncs = splicing_data.get("canonical_junctions", [])
-    aberrant_juncs = splicing_data.get("aberrant_junctions", [])
-    splice_sites = splicing_data.get("splice_site_shifts", [])
+    if not isinstance(splicing_data, dict):
+        raise ValueError("Splicing payload must be a JSON object.")
 
-    ref_canon_total = sum(j.get("k_ref", 0.0) for j in canonical_juncs)
-    alt_canon_total = sum(j.get("k_alt", 0.0) for j in canonical_juncs)
-    ref_aberrant_total = sum(j.get("k_ref", 0.0) for j in aberrant_juncs)
-    alt_aberrant_total = sum(j.get("k_alt", 0.0) for j in aberrant_juncs)
+    gene = _as_str(splicing_data.get("gene"), "gene", default="Unknown") or "Unknown"
+    canonical_juncs = _as_dict_list(splicing_data.get("canonical_junctions"), "canonical_junctions")
+    aberrant_juncs = _as_dict_list(splicing_data.get("aberrant_junctions"), "aberrant_junctions")
+    splice_sites = _as_dict_list(splicing_data.get("splice_site_shifts"), "splice_site_shifts")
+
+    ref_canon_total = sum(_as_float(j.get("k_ref"), "canonical_junctions[].k_ref") for j in canonical_juncs)
+    alt_canon_total = sum(_as_float(j.get("k_alt"), "canonical_junctions[].k_alt") for j in canonical_juncs)
+    ref_aberrant_total = sum(_as_float(j.get("k_ref"), "aberrant_junctions[].k_ref") for j in aberrant_juncs)
+    alt_aberrant_total = sum(_as_float(j.get("k_alt"), "aberrant_junctions[].k_alt") for j in aberrant_juncs)
 
     psi_ref, psi_alt, delta_psi = _compute_psi(
         splicing_data,
@@ -125,8 +164,8 @@ def analyze_splicing_event(
     has_donor_loss = False
 
     for junc in aberrant_juncs:
-        j_type = junc.get("type", "Aberrant Junction").lower()
-        k_alt = junc.get("k_alt", 0.0)
+        j_type = _as_str(junc.get("type"), "aberrant_junctions[].type", default="Aberrant Junction").lower()
+        k_alt = _as_float(junc.get("k_alt"), "aberrant_junctions[].k_alt")
         if k_alt < abundance_cutoff:
             continue
         if "skip" in j_type:
@@ -137,8 +176,8 @@ def analyze_splicing_event(
             events_detected.append(f"Cryptic splice junction ({junc.get('name')}) activated (k_Alt={k_alt:.1f})")
 
     for site in splice_sites:
-        stype = site.get("type", "").lower()
-        delta_score = site.get("delta", 0.0)
+        stype = _as_str(site.get("type"), "splice_site_shifts[].type", default="").lower()
+        delta_score = _as_float(site.get("delta"), "splice_site_shifts[].delta")
         if delta_score >= _SPLICE_SITE_LOSS_DELTA:
             continue
         if "donor" in stype:
@@ -228,7 +267,11 @@ def main():
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentation")
 
     args = parser.parse_args()
-    report = analyze_splicing_event(_load_splicing_payload(args))
+    try:
+        report = analyze_splicing_event(_load_splicing_payload(args))
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
     if args.ascii:
         print(render_ascii_summary(report))

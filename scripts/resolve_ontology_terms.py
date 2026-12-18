@@ -179,11 +179,23 @@ def search_all_terms(query: str) -> list[dict[str, Any]]:
     ]
 
 
+def resolve_curie(curie: str) -> dict[str, Any] | None:
+    """Match an exact ontology CURIE (case-insensitive) in the catalog."""
+    q = curie.strip().lower()
+    if not q:
+        return None
+    for entry in ONTOLOGY_CATALOG.values():
+        if entry["curie"].lower() == q:
+            return entry
+    return None
+
+
 def _build_ontology_result(args: argparse.Namespace) -> dict[str, Any]:
     if args.term is not None or args.curie is not None:
-        query = args.term if args.term is not None else args.curie
-        prefix = "" if args.term is not None else "CURIE "
-        match = resolve_term(query)
+        is_curie = args.curie is not None
+        query = args.curie if is_curie else args.term
+        prefix = "CURIE " if is_curie else ""
+        match = resolve_curie(query) if is_curie else resolve_term(query)
         if match is not None:
             return {"query": query, "found": True, "match": match}
         return {

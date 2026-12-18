@@ -8,6 +8,8 @@ and comprehensive variant summary visual assets.
 
 import argparse
 import importlib.util
+import math
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -36,6 +38,14 @@ HAS_MATPLOTLIB = (
 )
 
 
+def _parse_level(value: Any, field: str, default: float = 50.0) -> float:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"Cannot render tissue radar plot: '{field}' must be a finite number.")
+    return float(value)
+
+
 def generate_tissue_radar_plot(
     tissue_data: list[dict[str, Any]],
     output_path: str,
@@ -43,10 +53,16 @@ def generate_tissue_radar_plot(
 ):
     """Render a radar/spider chart comparing Ref baseline and Alt predicted impacts."""
     if not HAS_MATPLOTLIB:
-        raise RuntimeError("matplotlib is required to render tissue radar plots.")
+        raise RuntimeError("matplotlib and numpy are required to render tissue radar plots.")
 
     if not isinstance(tissue_data, list) or not tissue_data:
         raise ValueError("Cannot render tissue radar plot: tissue_data is empty.")
+    if not all(isinstance(item, dict) for item in tissue_data):
+        raise ValueError("Cannot render tissue radar plot: every tissue_data entry must be a JSON object.")
+
+    categories = [str(t.get("lineage") or t.get("tissue") or "Tissue") for t in tissue_data]
+    ref_vals = [_parse_level(t.get("ref_level"), "ref_level") for t in tissue_data]
+    alt_vals = [_parse_level(t.get("alt_level"), "alt_level") for t in tissue_data]
 
     try:
         import matplotlib
@@ -54,11 +70,7 @@ def generate_tissue_radar_plot(
         import matplotlib.pyplot as plt
         import numpy as np
     except ImportError as exc:
-        raise RuntimeError("matplotlib is required to render tissue radar plots.") from exc
-
-    categories = [t.get("lineage", t.get("tissue", "Tissue")) for t in tissue_data]
-    ref_vals = [t.get("ref_level", 50.0) for t in tissue_data]
-    alt_vals = [t.get("alt_level", 50.0) for t in tissue_data]
+        raise RuntimeError("matplotlib and numpy are required to render tissue radar plots.") from exc
 
     angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
 
@@ -100,6 +112,7 @@ def generate_tissue_radar_plot(
         ax.set_title(title, size=13, color="#f8fafc", weight="bold", y=1.08)
 
         fig.tight_layout()
+        Path(output_path).parent.resolve().mkdir(parents=True, exist_ok=True)
         fig.savefig(output_path, dpi=200, bbox_inches="tight", facecolor=fig.get_facecolor())
     finally:
         plt.close(fig)
@@ -157,7 +170,11 @@ def main():
         print(f"Loaded tissue sensitivity data for {len(tissue_data)} lineages:")
         for t in tissue_data:
             delta = t.get("sensitivity_delta")
-            delta_str = f"{delta:+.2f}" if isinstance(delta, (int, float)) else "N/A"
+            delta_str = (
+                f"{delta:+.2f}"
+                if not isinstance(delta, bool) and isinstance(delta, (int, float)) and math.isfinite(delta)
+                else "N/A"
+            )
             print(f"  * {t.get('lineage')}: Ref={t.get('ref_level')} -> Alt={t.get('alt_level')} (Delta={delta_str})")
 
 

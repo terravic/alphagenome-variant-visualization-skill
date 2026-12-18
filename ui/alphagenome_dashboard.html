@@ -581,7 +581,7 @@
     </div>
     <div class="top-bar-actions">
       <div id="caseSelectorContainer" style="display:flex; align-items:center; gap:8px;">
-        <label id="caseSelectorLabel" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Variant Case:</label>
+        <label id="caseSelectorLabel" for="caseSelector" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Variant Case:</label>
         <select id="caseSelector" class="select-dropdown"></select>
       </div>
       <input type="file" id="jsonFileInput" accept=".json" style="display:none;">
@@ -645,8 +645,8 @@
         <div class="panel-title">Panel 1: 3D Chromatin & DNA Conformation</div>
         <div class="panel-controls">
           <button id="toggleRefAltBtn" class="btn" style="font-size:0.75rem;">State: <b id="stateLabel" style="color:var(--accent-coral);">ALT (Mutant)</b></button>
-          <button id="zoomIn3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom In">+</button>
-          <button id="zoomOut3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom Out">-</button>
+          <button id="zoomIn3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom In" aria-label="Zoom in 3D view">+</button>
+          <button id="zoomOut3DBtn" class="btn" style="font-size:0.75rem; font-weight:700; padding:3px 8px;" title="Zoom Out" aria-label="Zoom out 3D view">-</button>
           <button id="toggleSpinBtn" class="btn" style="font-size:0.75rem;">Auto-Spin: ON</button>
           <button id="resetCamBtn" class="btn" style="font-size:0.75rem;">Reset</button>
         </div>
@@ -665,7 +665,7 @@
       <div class="panel-header">
         <div class="panel-title">Panel 2: Lineage Sensitivity & Discovery Hits</div>
         <div class="panel-controls">
-          <select id="discoveryFilterSelect" class="select-dropdown" style="font-size:0.75rem; padding:4px 6px;">
+          <select id="discoveryFilterSelect" class="select-dropdown" aria-label="Filter discovery hits" style="font-size:0.75rem; padding:4px 6px;">
             <option value="all">All Hits</option>
             <option value="high">High Impact (>0.995)</option>
             <option value="splicing">Splicing Only</option>
@@ -706,7 +706,7 @@
       <div class="panel-title">Panel 3: Synchronized Multi-Track Epigenomic & Expression Browser</div>
       <div class="panel-controls">
         <button id="toggleDeltaTracksBtn" class="btn" style="font-size:0.75rem;">View: <b>Overlay (Ref / Alt)</b></button>
-        <span style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:8px;">Zoom Window:</span>
+        <label for="trackZoomSlider" style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:8px;">Zoom Window:</label>
         <input type="range" id="trackZoomSlider" min="20" max="100" value="100" style="width:100px; cursor:pointer;">
       </div>
     </div>
@@ -728,7 +728,7 @@
         <div class="panel-title">Panel 4: Interactive Sashimi Splicing Studio</div>
         <div class="panel-controls">
           <span class="badge badge-severe" id="sashimiDeltaPsiBadge">Delta PSI: -0.960</span>
-          <span style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:6px;">Arc Height:</span>
+          <label for="sashimiArcZoomSlider" style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-left:6px;">Arc Height:</label>
           <input type="range" id="sashimiArcZoomSlider" min="40" max="180" value="100" style="width:80px; cursor:pointer;" title="Scale Sashimi Arc Heights">
         </div>
       </div>
@@ -839,9 +839,9 @@
 
 <!-- Slide-Over Drawer for Raw JSON Data Inspector -->
 <div class="drawer-overlay" id="drawerOverlay"></div>
-<div class="drawer" id="jsonDrawer">
+<div class="drawer" id="jsonDrawer" role="dialog" aria-modal="true" aria-labelledby="jsonDrawerTitle" aria-hidden="true">
   <div class="drawer-header">
-    <div style="font-size:1.05rem; font-weight:700;">Raw Analysis JSON Data Inspector</div>
+    <div id="jsonDrawerTitle" style="font-size:1.05rem; font-weight:700;">Raw Analysis JSON Data Inspector</div>
     <div style="display:flex; gap:8px;">
       <button id="copyJsonBtn" class="btn">Copy JSON</button>
       <button id="closeDrawerBtn" class="btn">Close</button>
@@ -5910,6 +5910,7 @@
   const DEFAULT_POS_IN_WINDOW = 18;
   const FALLBACK_BASE_WEIGHTS = { A: -0.35, C: -0.45, G: -0.65, T: -0.55 };
   const BASE_COMPLEMENTS = { A: "T", T: "A", C: "G", G: "C" };
+  const FORBIDDEN_CASE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
   const TRACK_PADDING_LEFT = 140;
   const TRACK_PADDING_RIGHT = 30;
   const CHROMATIN_LOOP_SEGMENTS = 40;
@@ -5917,6 +5918,18 @@
     const angle = (i / CHROMATIN_LOOP_SEGMENTS) * Math.PI * 2;
     return { cosA: Math.cos(angle), sinA: Math.sin(angle), sin2A: Math.sin(angle * 2) };
   });
+
+  function isPlainObject(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function toFiniteNumber(value, fallback) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean") {
+      return fallback;
+    }
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+  }
 
   // 3D Canvas Variables
   let rotX = 0.3;
@@ -5929,12 +5942,14 @@
   let request3DRender = () => {};
 
   function getIsmWindow() {
-    const ism = activeCase.ism || {};
-    return {
-      ism,
-      seq: ism.ref_sequence || DEFAULT_ISM_SEQUENCE,
-      posInWin: ism.position_in_window !== undefined ? ism.position_in_window : DEFAULT_POS_IN_WINDOW
-    };
+    const ism = isPlainObject(activeCase.ism) ? activeCase.ism : {};
+    const rawSeq = typeof ism.ref_sequence === "string" ? ism.ref_sequence.trim().toUpperCase() : "";
+    const seq = rawSeq.length > 0 ? rawSeq : DEFAULT_ISM_SEQUENCE;
+    const rawPos = ism.position_in_window;
+    const posInWin = (Number.isInteger(rawPos) && rawPos >= 0 && rawPos < seq.length)
+      ? rawPos
+      : Math.min(DEFAULT_POS_IN_WINDOW, Math.floor(seq.length / 2));
+    return { ism, seq, posInWin };
   }
 
   function getMotifEffectSummary() {
@@ -6038,6 +6053,7 @@
 
     keys.forEach(k => {
       const item = benchmarkData[k];
+      if (!isPlainObject(item)) return;
       const opt = document.createElement("option");
       opt.value = k;
       const geneStr = item.gene_symbol ? `${item.gene_symbol} ` : "";
@@ -6079,21 +6095,40 @@
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
+    reader.onerror = () => {
+      alert("Error reading JSON file.");
+      e.target.value = "";
+    };
     reader.onload = (evt) => {
       try {
-        const uploaded = JSON.parse(evt.target.result);
+        const rawText = String(evt.target.result ?? "").replace(/^\uFEFF/, "");
+        const uploaded = JSON.parse(rawText);
         if (!uploaded || typeof uploaded !== "object" || Array.isArray(uploaded)) {
           throw new Error("Expected a JSON object representing a variant case or case map.");
         }
-        if (uploaded.case_id) {
-          benchmarkData[uploaded.case_id] = uploaded;
-          currentCaseKey = uploaded.case_id;
+        if (Object.prototype.hasOwnProperty.call(uploaded, "case_id")) {
+          const cid = uploaded.case_id;
+          if (typeof cid !== "string" || !cid.trim() || FORBIDDEN_CASE_KEYS.has(cid)) {
+            throw new Error("Uploaded 'case_id' must be a valid non-empty string.");
+          }
+          benchmarkData[cid] = uploaded;
+          currentCaseKey = cid;
         } else {
           const keys = Object.keys(uploaded);
           if (keys.length === 0) {
             throw new Error("Uploaded JSON object contains no variant cases.");
           }
-          benchmarkData = Object.assign({}, benchmarkData, uploaded);
+          const validated = {};
+          for (const k of keys) {
+            if (!k.trim() || FORBIDDEN_CASE_KEYS.has(k)) {
+              throw new Error(`Invalid case key '${k}' in uploaded JSON.`);
+            }
+            if (!isPlainObject(uploaded[k])) {
+              throw new Error(`Uploaded case '${k}' must be a JSON object.`);
+            }
+            validated[k] = uploaded[k];
+          }
+          benchmarkData = Object.assign({}, benchmarkData, validated);
           currentCaseKey = keys[0];
         }
         activeCase = benchmarkData[currentCaseKey] || {};
@@ -6160,14 +6195,24 @@
     jsonTreeViewer.innerHTML = getCachedJsonView().highlighted;
     drawerOverlay.style.display = "block";
     jsonDrawer.classList.add("open");
+    jsonDrawer.setAttribute("aria-hidden", "false");
+    closeDrawerBtn.focus();
   }
   function closeDrawer() {
+    if (!jsonDrawer.classList.contains("open")) return;
     drawerOverlay.style.display = "none";
     jsonDrawer.classList.remove("open");
+    jsonDrawer.setAttribute("aria-hidden", "true");
+    openDrawerBtn.focus();
   }
   openDrawerBtn.addEventListener("click", openDrawer);
   closeDrawerBtn.addEventListener("click", closeDrawer);
   drawerOverlay.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && jsonDrawer.classList.contains("open")) {
+      closeDrawer();
+    }
+  });
   copyJsonBtn.addEventListener("click", async () => {
     const payload = getCachedJsonView().pretty;
     let copied = false;
@@ -6242,6 +6287,8 @@
     stateLabel.textContent = isAltState ? "ALT (Mutant)" : "REF (Wildtype)";
     stateLabel.style.color = isAltState ? "var(--accent-coral)" : "var(--accent-blue)";
     update3DStatusText();
+    renderSashimiCanvas();
+    renderSeqLogo();
     request3DRender();
   });
 
@@ -6306,11 +6353,11 @@
     const statusEl = document.getElementById("cascadeActiveStepStatus");
     if (statusEl) {
       if (activeCascadeStep !== null) {
-        const curStep = steps.find(s => s.step === activeCascadeStep) || steps[0];
+        const curStep = steps.find((s, idx) => (s.step ?? (idx + 1)) === activeCascadeStep) || steps[0];
         statusEl.textContent = `Focusing: Stage ${activeCascadeStep} (${curStep ? curStep.stage : ""})`;
         statusEl.style.color = "var(--accent-gold)";
       } else {
-        statusEl.textContent = `All ${steps.length || 5} Stages Active`;
+        statusEl.textContent = steps.length > 0 ? `All ${steps.length} Stages Active` : "No Causal Stages Loaded";
         statusEl.style.color = "var(--accent-blue)";
       }
     }
@@ -6347,6 +6394,7 @@
   function getSeqOffsetFromPointer(e) {
     const rect = seqLogoCanvas.getBoundingClientRect();
     const { seq, posInWin } = getIsmWindow();
+    if (!rect.width || !seq.length) return null;
     const idx = Math.floor(((e.clientX - rect.left) / rect.width) * seq.length);
     if (idx < 0 || idx >= seq.length) return null;
     return idx - posInWin;
@@ -6420,6 +6468,9 @@
 
     card.style.borderColor = borderColor;
     card.style.cursor = "pointer";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-pressed", String(isActive));
     const deltaPrefix = Number(motif.delta) > 0 ? "+" : "";
     card.innerHTML = `
       <div class="motif-card-title" style="color:${accentColor}; display:flex; justify-content:space-between;">
@@ -6430,10 +6481,17 @@
       <div>Ref: <b>${escapeHtml(motif.ref_score)}</b> &rarr; Alt: <b>${escapeHtml(motif.alt_score)}</b></div>
       <div style="color:${accentColor}; font-weight:700;">Delta: ${deltaPrefix}${escapeHtml(motif.delta)} (${outcomeLabel})</div>
     `;
-    card.addEventListener("click", () => {
+    const toggleMotif = () => {
       activeMotifHighlight = activeMotifHighlight === motif.name ? null : motif.name;
       renderMotifCards();
       renderSeqLogo();
+    };
+    card.addEventListener("click", toggleMotif);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleMotif();
+      }
     });
     return card;
   }
@@ -6557,10 +6615,17 @@
   function updateCaseIdentity() {
     selectedSeqOffset = 0;
     activeMotifHighlight = null;
+    lastTrackCoordText = "";
+    if (tracksCoordDisplay) {
+      tracksCoordDisplay.textContent = "Coordinates: Hover over track for position readout";
+    }
 
     document.getElementById("cardVariantId").textContent = activeCase.variant_id || "Variant";
     document.getElementById("cardGeneTitle").textContent = `${activeCase.gene_symbol || "Gene"} (${activeCase.gene_id || ""})`;
-    document.getElementById("cardConsequenceBadge").textContent = activeCase.consequence || "Annotation";
+    const consequenceBadge = document.getElementById("cardConsequenceBadge");
+    consequenceBadge.textContent = activeCase.consequence || "Annotation";
+    const severityScore = toFiniteNumber(activeCase.severity_score, 50);
+    consequenceBadge.className = `badge ${severityScore >= 75 ? "badge-severe" : (severityScore >= 40 ? "badge-gold" : "badge-benign")}`;
     document.getElementById("cardTranscriptBadge").textContent = `${activeCase.transcript_id || ""} (Strand ${activeCase.strand || "+"})`;
     document.getElementById("cardRsId").textContent = activeCase.rs_id || "";
     document.getElementById("cardPrimaryBiosample").textContent = activeCase.primary_biosample || "";
@@ -6603,12 +6668,16 @@
 
     steps.forEach((step, idx) => {
       const item = document.createElement("div");
-      const isSelected = (activeCascadeStep === step.step);
+      const stepNumber = step.step ?? (idx + 1);
+      const isSelected = (activeCascadeStep === stepNumber);
       item.className = `causal-flow-step ${isSelected ? 'active-step' : ''}`;
+      item.tabIndex = 0;
+      item.setAttribute("role", "button");
+      item.setAttribute("aria-pressed", String(isSelected));
       const meta = layerMetadata[idx % layerMetadata.length];
 
       item.innerHTML = `
-        <div class="step-num" style="${isSelected ? 'background:var(--accent-gold); color:#000;' : ''}">${escapeHtml(step.step)}</div>
+        <div class="step-num" style="${isSelected ? 'background:var(--accent-gold); color:#000;' : ''}">${escapeHtml(stepNumber)}</div>
         <div class="step-content">
           <div class="step-stage">
             <span>${escapeHtml(step.stage)}</span>
@@ -6621,8 +6690,15 @@
         </div>
       `;
 
-      item.addEventListener("click", () => {
-        setActiveCascadeStep(activeCascadeStep === step.step ? null : step.step);
+      const toggleStep = () => {
+        setActiveCascadeStep(activeCascadeStep === stepNumber ? null : stepNumber);
+      };
+      item.addEventListener("click", toggleStep);
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleStep();
+        }
       });
 
       flowList.appendChild(item);
@@ -6638,7 +6714,7 @@
 
     hits.forEach(hit => {
       const modality = String(hit.modality ?? "");
-      const quantileVal = Number(hit.quantile ?? 0);
+      const quantileVal = toFiniteNumber(hit.quantile, 0);
       const absQuantile = Math.abs(quantileVal);
       if (filter === "high" && absQuantile < 0.995) return;
       if (filter === "splicing" && !modality.toLowerCase().includes("splice")) return;
@@ -6650,7 +6726,7 @@
       const rawScorePrefix = Number.isFinite(rawScore) && rawScore > 0 ? "+" : "";
       tr.innerHTML = `
         <td><b>${escapeHtml(hit.biosample)}</b></td>
-        <td><span class="badge ${modality.includes('Splice') ? 'badge-severe' : 'badge-primary'}">${escapeHtml(modality)}</span></td>
+        <td><span class="badge ${modality.toLowerCase().includes('splice') ? 'badge-severe' : 'badge-primary'}">${escapeHtml(modality)}</span></td>
         <td style="font-family:monospace; font-weight:600;">${rawScorePrefix}${escapeHtml(hit.raw_score)}</td>
         <td><span class="badge ${isHigh ? 'badge-severe' : 'badge-neutral'}">${(quantileVal * 100).toFixed(1)}%</span></td>
       `;
@@ -6666,7 +6742,7 @@
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const score = activeCase.severity_score !== undefined ? activeCase.severity_score : 50;
+    const score = toFiniteNumber(activeCase.severity_score, 50);
     const cx = w / 2;
     const cy = h - 14;
     const radius = 60;
@@ -6900,11 +6976,11 @@
         let base1;
         let base2;
         if (isMutant) {
-          base1 = isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF");
-          const complementInput = isAltState ? (activeCase.alt || "A") : (activeCase.ref || "T");
+          base1 = String(isAltState ? (activeCase.alt || "MUT") : (activeCase.ref || "REF")).toUpperCase();
+          const complementInput = String(isAltState ? (activeCase.alt || "A") : (activeCase.ref || "T")).toUpperCase();
           base2 = BASE_COMPLEMENTS[complementInput] || "N";
         } else {
-          base1 = fullSeq[startOffset + i] || "A";
+          base1 = String(fullSeq[startOffset + i] || "A").toUpperCase();
           base2 = BASE_COMPLEMENTS[base1] || "N";
         }
 
@@ -7071,7 +7147,8 @@
       ctx.beginPath();
       for (let i = 0; i < numPoints; i++) {
         const a = i * angleStep - Math.PI / 2;
-        const val = getLevel(i) / 100;
+        const level = Math.max(0, Math.min(100, toFiniteNumber(getLevel(i), 50)));
+        const val = level / 100;
         const x = cx + val * maxRadius * Math.cos(a);
         const y = cy + val * maxRadius * Math.sin(a);
         if (i === 0) ctx.moveTo(x, y);
@@ -7174,36 +7251,43 @@
             ctx.fillStyle = "#ffffff";
             ctx.font = "bold 8px sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText(ex.name, x1 + ew / 2, curY + tc.height / 2 + 3);
+            ctx.fillText(ex.name || "Exon", x1 + ew / 2, curY + tc.height / 2 + 3);
           }
         });
       } else {
         const signalData = tracks[tc.key] || {};
-        const refVals = signalData.ref || [];
-        const altVals = signalData.alt || [];
-        let maxVal = 1;
-        for (let i = 0; i < visibleCount; i++) {
-          if (refVals[i] > maxVal) maxVal = refVals[i];
-          if (altVals[i] > maxVal) maxVal = altVals[i];
-        }
+        const refVals = Array.isArray(signalData.ref) ? signalData.ref : [];
+        const altVals = Array.isArray(signalData.alt) ? signalData.alt : [];
+        if (refVals.length > 0 || altVals.length > 0) {
+          let maxVal = 1;
+          let maxDelta = 1;
+          for (let i = 0; i < visibleCount; i++) {
+            const rv = toFiniteNumber(refVals[i], 0);
+            const av = toFiniteNumber(altVals[i], 0);
+            if (rv > maxVal) maxVal = rv;
+            if (av > maxVal) maxVal = av;
+            const ad = Math.abs(av - rv);
+            if (ad > maxDelta) maxDelta = ad;
+          }
 
-        if (showDeltaTracks) {
-          strokeTrackCurve(
-            (i) => curY + tc.height / 2 - ((altVals[i] - refVals[i]) / maxVal) * (tc.height / 2 - 8),
-            "#fbbf24",
-            2
-          );
-          ctx.beginPath();
-          ctx.moveTo(TRACK_PADDING_LEFT, curY + tc.height / 2);
-          ctx.lineTo(TRACK_PADDING_LEFT + plotWidth, curY + tc.height / 2);
-          ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
-          ctx.setLineDash([2, 2]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        } else {
-          const toY = (val) => curY + tc.height - (val / maxVal) * (tc.height - 10) - 5;
-          strokeTrackCurve((i) => toY(refVals[i]), tc.colRef, 1.8);
-          strokeTrackCurve((i) => toY(altVals[i]), tc.colAlt, 1.8, [4, 3]);
+          if (showDeltaTracks) {
+            strokeTrackCurve(
+              (i) => curY + tc.height / 2 - ((toFiniteNumber(altVals[i], 0) - toFiniteNumber(refVals[i], 0)) / maxDelta) * (tc.height / 2 - 8),
+              "#fbbf24",
+              2
+            );
+            ctx.beginPath();
+            ctx.moveTo(TRACK_PADDING_LEFT, curY + tc.height / 2);
+            ctx.lineTo(TRACK_PADDING_LEFT + plotWidth, curY + tc.height / 2);
+            ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
+            ctx.setLineDash([2, 2]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            const toY = (val) => curY + tc.height - (Math.max(0, val) / maxVal) * (tc.height - 10) - 5;
+            if (refVals.length > 0) strokeTrackCurve((i) => toY(toFiniteNumber(refVals[i], 0)), tc.colRef, 1.8);
+            if (altVals.length > 0) strokeTrackCurve((i) => toY(toFiniteNumber(altVals[i], 0)), tc.colAlt, 1.8, [4, 3]);
+          }
         }
       }
 
@@ -7224,6 +7308,7 @@
   let lastTrackCoordText = "";
   tracksCanvas.addEventListener("mousemove", (e) => {
     const rect = tracksCanvas.getBoundingClientRect();
+    if (!rect.width) return;
     const mx = (e.clientX - rect.left) * (tracksCanvas.width / rect.width);
     const plotWidth = tracksCanvas.width - TRACK_PADDING_LEFT - TRACK_PADDING_RIGHT;
 
@@ -7253,16 +7338,22 @@
     ctx.clearRect(0, 0, w, h);
 
     const splicing = activeCase.splicing || {};
-    const dPsi = splicing.delta_psi !== undefined ? splicing.delta_psi : 0;
-    document.getElementById("sashimiDeltaPsiBadge").textContent = `Delta PSI: ${dPsi > 0 ? "+" : ""}${dPsi.toFixed(3)}`;
-    document.getElementById("sashimiNmdStatus").textContent = `NMD Predicted: ${Math.abs(dPsi) > 0.5 ? "YES" : "NO"}`;
+    const dPsi = toFiniteNumber(splicing.delta_psi, 0);
+    const absDPsi = Math.abs(dPsi);
+    const isNmd = absDPsi >= 0.5;
+    const deltaPsiBadge = document.getElementById("sashimiDeltaPsiBadge");
+    deltaPsiBadge.textContent = `Delta PSI: ${dPsi > 0 ? "+" : ""}${dPsi.toFixed(3)}`;
+    deltaPsiBadge.className = `badge ${absDPsi >= 0.5 ? "badge-severe" : (absDPsi >= 0.15 ? "badge-gold" : "badge-benign")}`;
+    const nmdStatusEl = document.getElementById("sashimiNmdStatus");
+    nmdStatusEl.textContent = `NMD Predicted: ${isNmd ? "YES" : "NO"}`;
+    nmdStatusEl.style.color = isNmd ? "var(--accent-coral)" : "var(--accent-green)";
 
     const canonicalJuncs = splicing.canonical_junctions || [];
     const aberrantJuncs = splicing.aberrant_junctions || [];
 
     const exons = [
       { name: "Exon 2", start: 80, end: 180 },
-      { name: "Exon 3", start: 240, end: 340, isSkipped: Math.abs(dPsi) > 0.5 },
+      { name: "Exon 3", start: 240, end: 340, isSkipped: isNmd },
       { name: "Exon 4", start: 400, end: 500 }
     ];
 
@@ -7290,9 +7381,11 @@
       }
     });
 
-    function drawArc(startX, endX, kVal, { isAberrant = false } = {}) {
+    function drawArc(startX, endX, rawKVal, { isAberrant = false, arcIndex = 0 } = {}) {
+      const kVal = Math.max(0, toFiniteNumber(rawKVal, 0));
       const midX = (startX + endX) / 2;
-      const arcHeight = Math.min(130, Math.max(20, kVal * 0.7)) * sashimiArcScale;
+      const baseHeight = Math.min(130, Math.max(20, kVal * 0.7)) * sashimiArcScale;
+      const arcHeight = Math.min(exonY - 20, baseHeight + arcIndex * 18);
       const cpY = exonY - arcHeight;
       const color = isAberrant ? "#f43f5e" : "#38bdf8";
 
@@ -7315,9 +7408,9 @@
       else if (idx === 1) drawArc(340, 400, k);
     });
 
-    aberrantJuncs.forEach(j => {
+    aberrantJuncs.forEach((j, idx) => {
       const k = isAltState ? j.k_alt : j.k_ref;
-      drawArc(180, 400, k, { isAberrant: true });
+      drawArc(180, 400, k, { isAberrant: true, arcIndex: idx });
     });
   }
 
@@ -7336,8 +7429,8 @@
     const fragment = document.createDocumentFragment();
     allJuncs.forEach(j => {
       const tr = document.createElement("tr");
-      const kRef = Number(j.k_ref ?? 0);
-      const kAlt = Number(j.k_alt ?? 0);
+      const kRef = toFiniteNumber(j.k_ref, 0);
+      const kAlt = toFiniteNumber(j.k_alt, 0);
       const dk = (kAlt - kRef).toFixed(1);
       const dkStr = kAlt >= kRef ? `+${dk}` : `${dk}`;
       let dkColor = "var(--accent-blue)";
@@ -7422,7 +7515,7 @@
         ctx.fillRect(i * colW, 8, colW, h - 16);
       }
 
-      ctx.fillStyle = baseColors[b] || "#94a3b8";
+      ctx.fillStyle = baseColors[String(b || "").toUpperCase()] || "#94a3b8";
       ctx.fillText(b, cx, h / 2 + 5);
 
       if (isTarget) {

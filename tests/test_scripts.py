@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.analyze_ism import evaluate_ism, scan_motifs_in_sequence
+from scripts.analyze_ism import evaluate_ism, render_ascii_summary, scan_motifs_in_sequence
 from scripts.generate_dashboard import build_dashboard, load_template
 from scripts.generate_workflow_diagram import _load_font
 from scripts.interpret_splicing import analyze_splicing_event
@@ -290,6 +290,21 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         self.assertIn("Array.isArray(uploaded)", tpl)
         self.assertIn('e.target.value = "";', tpl)
         self.assertIn("Math.abs(quantileVal)", tpl)
+        self.assertIn('Object.prototype.hasOwnProperty.call(uploaded, "case_id")', tpl)
+        self.assertIn("FORBIDDEN_CASE_KEYS", tpl)
+        self.assertIn("reader.onerror", tpl)
+        self.assertIn('role="dialog" aria-modal="true"', tpl)
+        self.assertIn('e.key === "Escape"', tpl)
+        self.assertIn("absDPsi >= 0.5", tpl)
+        # REF/ALT toggle must re-render Sashimi and SeqLogo alongside 3D view
+        toggle_match = re.search(
+            r'toggleRefAltBtn\.addEventListener\("click",\s*\(\)\s*=>\s*\{(.*?)\}\);',
+            tpl,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(toggle_match)
+        self.assertIn("renderSashimiCanvas()", toggle_match.group(1))
+        self.assertIn("renderSeqLogo()", toggle_match.group(1))
 
     def test_ui_template_theme_selector(self):
         """Verify icon-only light/dark/system theme selector exists in template and compiled dashboards."""
@@ -514,6 +529,161 @@ class TestAlphaGenomeSkill(unittest.TestCase):
                 self.assertEqual(dep_warnings, [], f"Unexpected setuptools deprecation warnings: {dep_warnings}")
             finally:
                 os.chdir(prev_cwd)
+
+    def test_utf8_bom_invalid_utf8_and_atomic_outputs(self):
+        """CLIs accept UTF-8 BOM JSON, fail closed on invalid UTF-8 or directory outputs, and report byte size."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bom_splicing = os.path.join(tmpdir, "bom_splicing.json")
+            with open(bom_splicing, "w", encoding="utf-8-sig") as f:
+                json.dump({"gene": "COL6A2", "psi_ref": 0.9, "psi_alt": 0.1}, f)
+
+            res_bom_splice = _run_cli("interpret_splicing.py", ["--input", bom_splicing], cwd=tmpdir)
+            self.assertEqual(res_bom_splice.returncode, 0, res_bom_splice.stderr)
+
+            bom_case = os.path.join(tmpdir, "bom_case.json")
+            with open(bom_case, "w", encoding="utf-8-sig") as f:
+                json.dump(self.sample_upload, f)
+
+            nested_html = os.path.join(tmpdir, "nested", "dir", "dash.html")
+            res_dash = _run_cli(
+                "generate_dashboard.py",
+                ["--input", bom_case, "--case", "upload_HBB_cryptic_pseudoexon", "--output", nested_html],
+                cwd=tmpdir,
+            )
+            self.assertEqual(res_dash.returncode, 0, res_dash.stderr)
+            self.assertTrue(os.path.isfile(nested_html))
+            actual_bytes = os.path.getsize(nested_html)
+            self.assertIn(f"File size: {actual_bytes:,} bytes", res_dash.stdout)
+
+            # Invalid non-UTF-8 bytes fail closed without traceback
+            bad_bytes = os.path.join(tmpdir, "bad.json")
+            Path(bad_bytes).write_bytes(b"\xff\xfe\x00\x00invalid")
+            for script in ("interpret_splicing.py", "generate_dashboard.py"):
+                res_bad = _run_cli(script, ["--input", bad_bytes], cwd=tmpdir)
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertNotIn("Traceback", res_bad.stderr)
+
+            # Writing to a directory fails closed without traceback or leftover temp files
+            out_dir = os.path.join(tmpdir, "existing_dir")
+            os.makedirs(out_dir)
+            res_dir_dash = _run_cli(
+                "generate_dashboard.py",
+                ["--input", bom_case, "--output", out_dir],
+                cwd=tmpdir,
+            )
+            self.assertNotEqual(res_dir_dash.returncode, 0)
+            self.assertNotIn("Traceback", res_dir_dash.stderr)
+            res_dir_json = _run_cli(
+                "lookup_gene_info.py",
+                ["--gene", "COL6A2", "--output", out_dir],
+                cwd=tmpdir,
+            )
+            self.assertNotEqual(res_dir_json.returncode, 0)
+            self.assertNotIn("Traceback", res_dir_json.stderr)
+            self.assertEqual(list(Path(tmpdir).glob("*.tmp")), [])
+
+    def test_dashboard_multicase_and_template_parity(self):
+        """Dashboard builder rejects malformed multi-case entries, NaN floats, reserved keys, and missing active-case placeholder."""
+        with self.assertRaises(ValueError):
+            build_dashboard({"bad_case": None})  # type: ignore[dict-item]
+        with self.assertRaises(ValueError):
+            build_dashboard({"__proto__": {"gene_symbol": "X"}})
+        with self.assertRaises(ValueError):
+            build_dashboard({"case_id": "__proto__"})
+        with self.assertRaises(ValueError):
+            build_dashboard({"case_id": "nan_case", "severity_score": float("nan")})
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            minimal_tpl = os.path.join(tmpdir, "minimal.html")
+            Path(minimal_tpl).write_text("<script>__BENCHMARK_JSON_PAYLOAD__</script>", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_dashboard(
+                    self.benchmarks,
+                    default_case="syn_COL6A2_skip",
+                    template_path=minimal_tpl,
+                )
+
+    def test_ism_cli_override_and_window_length(self):
+        """analyze_ism honors explicit overrides without --seq, rejects conflicting --benchmark overrides, and prints actual window size."""
+        res_override = _run_cli("analyze_ism.py", ["--pos", "10", "--ref", "A", "--alt", "T"])
+        self.assertEqual(res_override.returncode, 0, res_override.stderr)
+        parsed = json.loads(res_override.stdout)
+        self.assertEqual(parsed["position_in_window"], 10)
+        self.assertEqual(parsed["ref_base"], "A")
+        self.assertEqual(parsed["alt_base"], "T")
+
+        res_bad_pos = _run_cli("analyze_ism.py", ["--pos", "-1"])
+        self.assertNotEqual(res_bad_pos.returncode, 0)
+
+        res_conflict = _run_cli("analyze_ism.py", ["--benchmark", "syn_COL6A2_skip", "--pos", "5"])
+        self.assertNotEqual(res_conflict.returncode, 0)
+
+        short_report = evaluate_ism("ACGTACGTACGTACGTACGT", 5, "C", "G")
+        self.assertIn("(in 20bp sequence window)", render_ascii_summary(short_report))
+
+    def test_splicing_tracks_effects_and_curie_edge_cases(self):
+        """Null/malformed JSON shapes fail cleanly and --curie matches CURIEs strictly."""
+        # Splicing null fields handled cleanly; invalid types fail closed
+        null_splicing = {
+            "gene": None,
+            "psi_ref": None,
+            "psi_alt": None,
+            "delta_psi": None,
+            "canonical_junctions": [{"name": "J1", "k_ref": None, "k_alt": 10.0}],
+            "aberrant_junctions": [{"name": "A1", "k_ref": 0.0, "k_alt": None, "type": None}],
+            "splice_site_shifts": [{"site": "S1", "delta": None, "type": None}],
+        }
+        report = analyze_splicing_event(null_splicing)
+        self.assertEqual(report["gene"], "Unknown")
+
+        for bad_splicing in (
+            {"psi_ref": "bad", "psi_alt": 0.2},
+            {"psi_ref": True, "psi_alt": 0.2},
+            {"canonical_junctions": "not-a-list"},
+            {"aberrant_junctions": [{"k_alt": True}]},
+        ):
+            with self.assertRaises(ValueError):
+                analyze_splicing_event(bad_splicing)
+
+        # Track and radar plotting null handling and validation parity
+        with tempfile.TemporaryDirectory() as tmpdir:
+            minimal_tracks = {"coordinates": [100, 200], "gene_model": None, "rna_seq": None}
+            out_track = os.path.join(tmpdir, "sub", "null_tracks.png")
+            generate_static_plot(minimal_tracks, out_track, "Null Sections Test")
+            self.assertTrue(os.path.isfile(out_track))
+
+            with self.assertRaises(ValueError):
+                generate_static_plot({"coordinates": [100, "bad"]}, os.path.join(tmpdir, "bad.png"))
+            with self.assertRaises(ValueError):
+                generate_tissue_radar_plot(["not-a-dict"], os.path.join(tmpdir, "bad_r.png"))  # type: ignore[list-item]
+            with self.assertRaises(ValueError):
+                generate_tissue_radar_plot(
+                    [{"lineage": "Hepatic", "ref_level": True, "alt_level": 10}],
+                    os.path.join(tmpdir, "bad_bool.png"),
+                )
+
+            out_radar = os.path.join(tmpdir, "sub", "null_radar.png")
+            generate_tissue_radar_plot(
+                [{"lineage": None, "tissue": "Liver", "ref_level": None, "alt_level": 20.0}],
+                out_radar,
+            )
+            self.assertTrue(os.path.isfile(out_radar))
+
+            bool_delta_json = os.path.join(tmpdir, "bool_delta.json")
+            with open(bool_delta_json, "w", encoding="utf-8") as f:
+                json.dump({"tissue_sensitivity": [{"lineage": "Hepatic", "sensitivity_delta": True}]}, f)
+            res_bool = _run_cli("visualize_variant_effects.py", ["--input", bool_delta_json], cwd=tmpdir)
+            self.assertEqual(res_bool.returncode, 0, res_bool.stderr)
+            self.assertIn("Delta=N/A", res_bool.stdout)
+
+        # --curie strictly resolves CURIEs, not plain tissue names
+        res_curie_ok = _run_cli("resolve_ontology_terms.py", ["--curie", "UBERON:0001134"])
+        self.assertEqual(res_curie_ok.returncode, 0, res_curie_ok.stderr)
+        self.assertTrue(json.loads(res_curie_ok.stdout)["found"])
+
+        res_curie_term = _run_cli("resolve_ontology_terms.py", ["--curie", "liver"])
+        self.assertEqual(res_curie_term.returncode, 0, res_curie_term.stderr)
+        self.assertFalse(json.loads(res_curie_term.stdout)["found"])
 
 
 if __name__ == "__main__":

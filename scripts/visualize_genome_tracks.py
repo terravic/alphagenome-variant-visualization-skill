@@ -9,7 +9,8 @@ gene exon annotations.
 
 import argparse
 import importlib.util
-import json
+import math
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -21,6 +22,7 @@ try:
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        write_json_output,
     )
 except ImportError:
     from _cli_common import (
@@ -30,6 +32,7 @@ except ImportError:
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        write_json_output,
     )
 
 HAS_MATPLOTLIB = importlib.util.find_spec("matplotlib") is not None
@@ -52,21 +55,44 @@ def _exon_color(exon: dict[str, Any]) -> str:
     return "#3b82f6"
 
 
-def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[Any], patches: Any) -> None:
+def _is_finite_number(val: Any) -> bool:
+    return not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val)
+
+
+def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[float], patches: Any) -> None:
     ax_gene.set_title("Gene Model Annotation", fontsize=10, loc="left", fontweight="bold")
-    exons = tracks_data.get("gene_model", {}).get("exons", [])
+    raw_gene_model = tracks_data.get("gene_model")
+    if raw_gene_model is None:
+        gene_model: dict[str, Any] = {}
+    elif isinstance(raw_gene_model, dict):
+        gene_model = raw_gene_model
+    else:
+        raise ValueError("Cannot render static track plot: 'gene_model' must be a JSON object.")
+
+    raw_exons = gene_model.get("exons")
+    if raw_exons is None:
+        exons: list[dict[str, Any]] = []
+    elif isinstance(raw_exons, list) and all(isinstance(ex, dict) for ex in raw_exons):
+        exons = raw_exons
+    else:
+        raise ValueError("Cannot render static track plot: 'gene_model.exons' must be a list of objects.")
+
     min_x, max_x = coords[0], coords[-1]
     ax_gene.plot([min_x, max_x], [0.5, 0.5], color="#64748b", lw=2, zorder=1)
 
     for ex in exons:
-        e_start = ex.get("start", min_x)
-        e_end = ex.get("end", max_x)
+        raw_start = ex.get("start")
+        raw_end = ex.get("end")
+        e_start = min_x if raw_start is None else raw_start
+        e_end = max_x if raw_end is None else raw_end
+        if not (_is_finite_number(e_start) and _is_finite_number(e_end)):
+            raise ValueError("Cannot render static track plot: exon start/end must be finite numbers.")
         rect = patches.Rectangle((e_start, 0.2), max(10, e_end - e_start), 0.6, color=_exon_color(ex), zorder=2)
         ax_gene.add_patch(rect)
         ax_gene.text(
             (e_start + e_end) / 2,
             0.5,
-            ex.get("name", "Exon"),
+            str(ex.get("name") or "Exon"),
             color="white",
             ha="center",
             va="center",
@@ -83,20 +109,33 @@ def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[Any
 def _plot_signal_track(
     ax: Any,
     label: str,
-    track: dict[str, Any],
-    coords: list[Any],
+    raw_track: Any,
+    coords: list[float],
     col_ref: str,
     col_alt: str,
 ) -> None:
-    unit = track.get("unit", "Signal")
+    if raw_track is None:
+        track: dict[str, Any] = {}
+    elif isinstance(raw_track, dict):
+        track = raw_track
+    else:
+        raise ValueError(f"Cannot render static track plot: track '{label}' must be a JSON object.")
+
+    unit = str(track.get("unit") or "Signal")
     ax.set_title(f"{label} ({unit})", fontsize=10, loc="left", fontweight="bold")
 
     for series_key, series_label, color, linestyle in (
         ("ref", "Ref Allele", col_ref, "-"),
         ("alt", "Alt Allele", col_alt, "--"),
     ):
-        vals = track.get(series_key, [])
+        vals = track.get(series_key)
+        if vals is None:
+            continue
+        if not isinstance(vals, list):
+            raise ValueError(f"Cannot render static track plot: '{series_key}' series in '{label}' must be a list.")
         if vals and len(vals) == len(coords):
+            if not all(_is_finite_number(v) for v in vals):
+                raise ValueError(f"Cannot render static track plot: '{series_key}' values in '{label}' must be finite numbers.")
             ax.plot(coords, vals, label=series_label, color=color, lw=1.8, linestyle=linestyle)
             ax.fill_between(coords, vals, color=color, alpha=0.15)
 
@@ -118,6 +157,8 @@ def generate_static_plot(tracks_data: dict[str, Any], output_path: str, title: s
     coords = tracks_data.get("coordinates", [])
     if not isinstance(coords, list) or not coords:
         raise ValueError("Cannot render static track plot: 'coordinates' is empty.")
+    if not all(_is_finite_number(c) for c in coords):
+        raise ValueError("Cannot render static track plot: 'coordinates' must contain only finite numbers.")
 
     try:
         import matplotlib
@@ -135,10 +176,11 @@ def generate_static_plot(tracks_data: dict[str, Any], output_path: str, title: s
         _plot_gene_model(axes[0], tracks_data, coords, patches)
 
         for ax, (label, key, col_ref, col_alt) in zip(axes[1:], _TRACK_SPECS):
-            _plot_signal_track(ax, label, tracks_data.get(key, {}), coords, col_ref, col_alt)
+            _plot_signal_track(ax, label, tracks_data.get(key), coords, col_ref, col_alt)
 
         axes[-1].set_xlabel("Genomic Position (GRCh38 / bp)", fontsize=10, fontweight="bold")
         fig.tight_layout()
+        Path(output_path).parent.resolve().mkdir(parents=True, exist_ok=True)
         fig.savefig(output_path, dpi=200, bbox_inches="tight")
     finally:
         plt.close(fig)
@@ -181,9 +223,7 @@ def main():
     tracks_payload, title = _load_tracks_payload(args)
 
     if args.output_json is not None:
-        with open(args.output_json, "w", encoding="utf-8") as f:
-            json.dump(tracks_payload, f, indent=2)
-        print(f"Track JSON written to {args.output_json}")
+        write_json_output(tracks_payload, args.output_json, indent=2, saved_label="Track JSON written to")
 
     if args.output_plot is not None:
         try:

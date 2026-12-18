@@ -306,12 +306,13 @@ def evaluate_ism(
 
 
 def render_ascii_summary(report: dict[str, Any]) -> str:
+    seq_len = len(report.get("ref_sequence") or "") or 40
     lines = [
         "=" * 60,
         " IN-SILICO MUTAGENESIS (ISM) & MOTIF DISRUPTION REPORT",
         "=" * 60,
         f" Reference Base : {report.get('ref_base')} -> Mutant Base: {report.get('alt_base')}",
-        f" Window Position: {report.get('position_in_window')} (in 40bp sequence window)",
+        f" Window Position: {report.get('position_in_window')} (in {seq_len}bp sequence window)",
         "-" * 60,
     ]
 
@@ -342,16 +343,24 @@ def render_ascii_summary(report: dict[str, Any]) -> str:
 
 def _resolve_ism_data(args: argparse.Namespace) -> dict[str, Any]:
     if args.benchmark is not None:
+        if args.pos is not None or args.ref is not None or args.alt is not None:
+            print(
+                "Error: --pos, --ref, and --alt cannot be combined with --benchmark.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         return load_benchmark_case_or_exit(args.benchmark, DEFAULT_BENCHMARKS_PATH)["ism"]
 
-    if args.seq is not None:
-        try:
-            return evaluate_ism(args.seq, args.pos, args.ref, args.alt)
-        except ValueError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
+    seq = args.seq if args.seq is not None else _DEFAULT_ISM_SEQUENCE
+    pos = (20 if args.seq is not None else 18) if args.pos is None else args.pos
+    ref = "G" if args.ref is None else args.ref
+    alt = "C" if args.alt is None else args.alt
 
-    return evaluate_ism(_DEFAULT_ISM_SEQUENCE, 18, "G", "C")
+    try:
+        return evaluate_ism(seq, pos, ref, alt)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
 
 def main():
@@ -362,9 +371,9 @@ def main():
     source_group = parser.add_mutually_exclusive_group()
     source_group.add_argument("--benchmark", type=non_empty_str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
     source_group.add_argument("--seq", type=non_empty_str, help="40bp genomic sequence window")
-    parser.add_argument("--pos", type=int, default=20, help="0-based index of mutant base in window")
-    parser.add_argument("--ref", type=str, default="G", help="Reference nucleotide")
-    parser.add_argument("--alt", type=str, default="C", help="Alternative mutant nucleotide")
+    parser.add_argument("--pos", type=int, default=None, help="0-based index of mutant base in window (default: 20 with --seq, 18 with built-in sequence)")
+    parser.add_argument("--ref", type=str, default=None, help="Reference nucleotide (default: G)")
+    parser.add_argument("--alt", type=str, default=None, help="Alternative mutant nucleotide (default: C)")
     parser.add_argument("--output", type=non_empty_str, help="Path to write JSON output file")
     parser.add_argument("--ascii", action="store_true", help="Print formatted ASCII report")
     parser.add_argument("--pretty", action="store_true", help="Format JSON with indentation")

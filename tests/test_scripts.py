@@ -8,6 +8,7 @@ or:
     PYTHONDONTWRITEBYTECODE=1 pytest
 """
 
+import io
 import json
 import os
 from pathlib import Path
@@ -16,23 +17,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import warnings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts._cli_common import sanitize_terminal_text, write_json_output
 from scripts.analyze_ism import evaluate_ism, render_ascii_summary, scan_motifs_in_sequence
 from scripts.generate_dashboard import build_dashboard, load_template
-from scripts.generate_workflow_diagram import _load_font
-from scripts.interpret_splicing import analyze_splicing_event
+from scripts.generate_workflow_diagram import _load_font, _load_font_family
+from scripts.interpret_splicing import analyze_splicing_event, render_ascii_summary as render_splicing_ascii
 from scripts.lookup_gene_info import (
     lookup_by_coordinate,
     lookup_by_symbol,
     parse_coordinate_string,
 )
 from scripts.resolve_ontology_terms import resolve_term, search_all_terms
+import scripts.visualize_genome_tracks as visualize_genome_tracks
 from scripts.visualize_genome_tracks import generate_static_plot
+import scripts.visualize_variant_effects as visualize_variant_effects
 from scripts.visualize_variant_effects import generate_tissue_radar_plot
 
 
@@ -505,9 +510,35 @@ class TestAlphaGenomeSkill(unittest.TestCase):
             self.assertIn("COL6A2", res.stdout)
 
     def test_workflow_diagram_font_fallback(self):
-        """Font loader falls back to default Pillow font when OS font paths do not exist."""
+        """Font loader probes once at requested size and falls back cleanly on OSError."""
         font = _load_font(["/nonexistent/font1.ttf", "/nonexistent/font2.ttf"], 14)
         self.assertIsNotNone(font)
+
+        sentinel_font = object()
+        calls: list[tuple[str, int]] = []
+
+        def fake_truetype(path: str, size: int):
+            calls.append((path, size))
+            if path == "/first.ttf":
+                raise OSError("unsupported strike size")
+            return sentinel_font
+
+        with mock.patch("scripts.generate_workflow_diagram.ImageFont.truetype", side_effect=fake_truetype):
+            loaded = _load_font(["/first.ttf", "/second.ttf"], 24)
+            self.assertIs(loaded, sentinel_font)
+            self.assertEqual(calls, [("/first.ttf", 24), ("/second.ttf", 24)])
+
+            calls.clear()
+            loaded_family = _load_font_family("/first.ttf", 36, ["/first.ttf", "/second.ttf"])
+            self.assertIs(loaded_family, sentinel_font)
+            self.assertEqual(calls, [("/first.ttf", 36), ("/second.ttf", 36)])
+
+        default_sentinel = object()
+        with (
+            mock.patch("scripts.generate_workflow_diagram.ImageFont.truetype", side_effect=OSError("missing")),
+            mock.patch("scripts.generate_workflow_diagram.ImageFont.load_default", return_value=default_sentinel),
+        ):
+            self.assertIs(_load_font_family("/broken.ttf", 36), default_sentinel)
 
     def test_setuptools_metadata_build(self):
         """pyproject.toml builds wheel metadata cleanly without flat-layout or deprecation errors."""
@@ -684,6 +715,272 @@ class TestAlphaGenomeSkill(unittest.TestCase):
         res_curie_term = _run_cli("resolve_ontology_terms.py", ["--curie", "liver"])
         self.assertEqual(res_curie_term.returncode, 0, res_curie_term.stderr)
         self.assertFalse(json.loads(res_curie_term.stdout)["found"])
+
+    def test_huge_int_overflow_and_splicing_security_bounds(self):
+        """Huge (>309-digit) JSON integers, PSI overflow/out-of-range, and terminal injection fail closed."""
+        huge_int = 10**400
+
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"psi_ref": huge_int, "psi_alt": 0.2})
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"psi_ref": -1e308, "psi_alt": 1e308})
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"psi_ref": 1.5, "psi_alt": 0.2})
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"psi_ref": 0.8, "psi_alt": 0.2, "delta_psi": 2.0})
+        # Malformed or out-of-range delta_psi fails closed even when psi_ref/psi_alt are omitted
+        for bad_delta_payload in (
+            {"psi_ref": None, "psi_alt": 0.2, "delta_psi": "bad"},
+            {"delta_psi": True},
+            {"delta_psi": huge_int},
+            {"delta_psi": float("nan")},
+            {"delta_psi": 2.0},
+        ):
+            with self.assertRaises(ValueError):
+                analyze_splicing_event(bad_delta_payload)
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"canonical_junctions": [{"k_ref": 1e308}, {"k_ref": 1e308}]})
+        with self.assertRaises(ValueError):
+            analyze_splicing_event(
+                {
+                    "canonical_junctions": [{"k_ref": 1e308}],
+                    "aberrant_junctions": [{"k_ref": 1e308}],
+                }
+            )
+        with self.assertRaises(ValueError):
+            analyze_splicing_event({"canonical_junctions": [{"k_ref": -1.0}]})
+
+        # Non-scalar aberrant_junctions[].name and splice_site_shifts[].pos fail closed
+        for bad_payload in (
+            {"aberrant_junctions": [{"name": {"evil": 1}, "k_alt": 20.0, "type": "Exon Skipping"}]},
+            {"aberrant_junctions": [{"name": True, "k_alt": 20.0, "type": "Exon Skipping"}]},
+            {"splice_site_shifts": [{"pos": "46126238\x1b[31m", "delta": -5.0, "type": "Donor Loss"}]},
+            {"splice_site_shifts": [{"pos": True, "delta": -5.0, "type": "Donor Loss"}]},
+            {"splice_site_shifts": [{"pos": [46126238], "delta": -5.0, "type": "Donor Loss"}]},
+        ):
+            with self.assertRaises(ValueError):
+                analyze_splicing_event(bad_payload)
+
+        # Control characters, ANSI escapes, BiDi controls, and Unicode Tag chars are stripped
+        injected_report = analyze_splicing_event(
+            {
+                "gene": "COL6A2\x1b[31m\u202e\U000e0041\nFORGED",
+                "psi_ref": 0.9,
+                "psi_alt": 0.1,
+                "aberrant_junctions": [
+                    {
+                        "name": "Exon 2->4\x1b]0;pwn\x07\u2066\r\nFAKE",
+                        "k_alt": 50.0,
+                        "type": "Exon Skipping",
+                    }
+                ],
+                "splice_site_shifts": [{"pos": 46126238, "delta": -8.0, "type": "Donor Loss"}],
+            }
+        )
+        ascii_out = render_splicing_ascii(injected_report)
+        for ch in ("\x1b", "\x07", "\r", "\u202e", "\u2066", "\U000e0041"):
+            self.assertNotIn(ch, ascii_out)
+        self.assertNotIn("\nFORGED", ascii_out)
+        self.assertNotIn("\nFAKE", ascii_out)
+        self.assertEqual(sanitize_terminal_text("COL6A2 (ΔΨ) → Exon"), "COL6A2 (ΔΨ) → Exon")
+
+        # Direct render_ascii_summary rejects non-numeric/injected psi_ref and psi_alt
+        for field in ("psi_ref", "psi_alt"):
+            tampered = dict(injected_report)
+            tampered[field] = "0.9\x1b]0;pwn\x07\nFORGED"
+            with self.assertRaises(ValueError):
+                render_splicing_ascii(tampered)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            huge_splicing = os.path.join(tmpdir, "huge_splicing.json")
+            Path(huge_splicing).write_text(f'{{"psi_ref": {huge_int}, "psi_alt": 0.1}}', encoding="utf-8")
+            res_splice = _run_cli("interpret_splicing.py", ["--input", huge_splicing], cwd=tmpdir)
+            self.assertNotEqual(res_splice.returncode, 0)
+            self.assertNotIn("Traceback", res_splice.stderr)
+
+            # >4,300-digit integer (Python int_max_str_digits limit) and deep nesting fail closed without traceback
+            over_limit_int = "1" + ("0" * 4305)
+            over_limit_json = os.path.join(tmpdir, "over_limit.json")
+            Path(over_limit_json).write_text(
+                f'{{"psi_ref": {over_limit_int}, "coordinates": [{over_limit_int}], '
+                f'"tissue_sensitivity": [{{"lineage": "Hepatic", "ref_level": {over_limit_int}}}]}}',
+                encoding="utf-8",
+            )
+            nested_json = os.path.join(tmpdir, "deep_nested.json")
+            Path(nested_json).write_text(("[" * 2000) + ("]" * 2000), encoding="utf-8")
+            for script in ("interpret_splicing.py", "visualize_genome_tracks.py", "visualize_variant_effects.py"):
+                for payload_path in (over_limit_json, nested_json):
+                    res_lim = _run_cli(script, ["--input", payload_path], cwd=tmpdir)
+                    self.assertNotEqual(res_lim.returncode, 0, f"{script} accepted {payload_path}")
+                    self.assertNotIn("Traceback", res_lim.stderr)
+
+            # write_json_output fails closed on NaN passthrough fields and unserializable objects
+            nan_tracks = os.path.join(tmpdir, "nan_tracks.json")
+            nan_out = os.path.join(tmpdir, "nan_out.json")
+            Path(nan_tracks).write_text('{"coordinates": [100, 200], "extra": NaN}', encoding="utf-8")
+            res_nan_json = _run_cli(
+                "visualize_genome_tracks.py",
+                ["--input", nan_tracks, "--output-json", nan_out],
+                cwd=tmpdir,
+            )
+            self.assertNotEqual(res_nan_json.returncode, 0)
+            self.assertNotIn("Traceback", res_nan_json.stderr)
+            self.assertFalse(os.path.exists(nan_out))
+
+            direct_out = os.path.join(tmpdir, "direct_bad.json")
+            for bad_data in ({"v": float("nan")}, {"v": object()}):
+                stderr_buf = io.StringIO()
+                with mock.patch("sys.stderr", stderr_buf), self.assertRaises(SystemExit) as cm:
+                    write_json_output(bad_data, direct_out)
+                self.assertEqual(cm.exception.code, 1)
+                self.assertIn("Error serializing JSON output", stderr_buf.getvalue())
+                self.assertFalse(os.path.exists(direct_out))
+
+            # Inverted exon intervals, extreme float64 spans, and out-of-range radar levels fail closed
+            out_bad_plot = os.path.join(tmpdir, "bad_plot.png")
+            for bad_tracks in (
+                {"coordinates": [100, 200], "gene_model": {"exons": [{"name": "E1", "start": 100, "end": -6000}]}},
+                {"coordinates": [100, 200], "gene_model": {"exons": [{"name": "E1", "start": -1e308, "end": 1e308}]}},
+                {"coordinates": [-1e308, 1e308]},
+                {"coordinates": [100, 200], "rna_seq": {"ref": [-1e308, 1e308]}},
+            ):
+                with self.assertRaises(ValueError):
+                    generate_static_plot(bad_tracks, out_bad_plot)
+            self.assertFalse(os.path.exists(out_bad_plot))
+
+            out_bad_radar = os.path.join(tmpdir, "bad_radar.png")
+            for bad_levels in (
+                [{"lineage": "Hepatic", "ref_level": 1e308, "alt_level": 10}],
+                [{"lineage": "Hepatic", "ref_level": -5, "alt_level": 10}],
+                [{"lineage": "Hepatic", "ref_level": 150, "alt_level": 10}],
+            ):
+                with self.assertRaises(ValueError):
+                    generate_tissue_radar_plot(bad_levels, out_bad_radar)
+            self.assertFalse(os.path.exists(out_bad_radar))
+
+            # Terminal summary paths in visualize_variant_effects and visualize_genome_tracks sanitize/validate
+            injected_effects = os.path.join(tmpdir, "injected_effects.json")
+            Path(injected_effects).write_text(
+                json.dumps(
+                    {
+                        "tissue_sensitivity": [
+                            {
+                                "lineage": "Hepatic\x1b]0;pwn\x07\u202e\r\n  * Forged",
+                                "ref_level": "\x1b[31mFAKE",
+                                "alt_level": huge_int,
+                                "sensitivity_delta": -0.5,
+                            },
+                            {
+                                "lineage": None,
+                                "tissue": "Liver\x1b[31m",
+                                "ref_level": 10,
+                                "alt_level": 20,
+                                "sensitivity_delta": 1.0,
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res_inj_eff = _run_cli("visualize_variant_effects.py", ["--input", injected_effects], cwd=tmpdir)
+            self.assertEqual(res_inj_eff.returncode, 0, res_inj_eff.stderr)
+            for ch in ("\x1b", "\x07", "\r", "\u202e"):
+                self.assertNotIn(ch, res_inj_eff.stdout)
+            self.assertNotIn("\n  * Forged", res_inj_eff.stdout)
+            self.assertIn("Ref=N/A -> Alt=N/A", res_inj_eff.stdout)
+            self.assertIn("* Liver[31m: Ref=10 -> Alt=20 (Delta=+1.00)", res_inj_eff.stdout)
+
+            injected_tracks = os.path.join(tmpdir, "injected_tracks.json")
+            Path(injected_tracks).write_text(json.dumps({"coordinates": ["\x1b[31mFAKE", 200]}), encoding="utf-8")
+            res_inj_trk = _run_cli("visualize_genome_tracks.py", ["--input", injected_tracks], cwd=tmpdir)
+            self.assertNotEqual(res_inj_trk.returncode, 0)
+            self.assertNotIn("Traceback", res_inj_trk.stderr)
+            self.assertNotIn("\x1b", res_inj_trk.stdout)
+
+            huge_tracks = os.path.join(tmpdir, "huge_tracks.json")
+            Path(huge_tracks).write_text(f'{{"coordinates": [100, {huge_int}]}}', encoding="utf-8")
+            res_tracks = _run_cli(
+                "visualize_genome_tracks.py",
+                ["--input", huge_tracks, "--output-plot", os.path.join(tmpdir, "t.png")],
+                cwd=tmpdir,
+            )
+            self.assertNotEqual(res_tracks.returncode, 0)
+            self.assertNotIn("Traceback", res_tracks.stderr)
+
+            huge_effects_level = os.path.join(tmpdir, "huge_effects_level.json")
+            Path(huge_effects_level).write_text(
+                f'{{"tissue_sensitivity": [{{"lineage": "Hepatic", "ref_level": {huge_int}, "alt_level": 10}}]}}',
+                encoding="utf-8",
+            )
+            res_radar = _run_cli(
+                "visualize_variant_effects.py",
+                ["--input", huge_effects_level, "--output-radar", os.path.join(tmpdir, "r.png")],
+                cwd=tmpdir,
+            )
+            self.assertNotEqual(res_radar.returncode, 0)
+            self.assertNotIn("Traceback", res_radar.stderr)
+
+            huge_effects_delta = os.path.join(tmpdir, "huge_effects_delta.json")
+            Path(huge_effects_delta).write_text(
+                f'{{"tissue_sensitivity": [{{"lineage": "Hepatic", "ref_level": 50, "alt_level": 10, "sensitivity_delta": {huge_int}}}]}}',
+                encoding="utf-8",
+            )
+            res_summary = _run_cli("visualize_variant_effects.py", ["--input", huge_effects_delta], cwd=tmpdir)
+            self.assertEqual(res_summary.returncode, 0, res_summary.stderr)
+            self.assertIn("Delta=N/A", res_summary.stdout)
+
+    def test_optional_matplotlib_and_numpy_guards(self):
+        """Lazy HAS_MATPLOTLIB flag and ImportError -> RuntimeError guards hold across plotters."""
+        self.assertIsInstance(visualize_genome_tracks.HAS_MATPLOTLIB, bool)
+        self.assertIsInstance(visualize_variant_effects.HAS_MATPLOTLIB, bool)
+
+        tracks_data = self.benchmarks["syn_TP53_promoter"]["tracks"]
+        tissue_data = self.benchmarks["syn_TP53_promoter"]["tissue_sensitivity"]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_track = os.path.join(tmpdir, "track.png")
+            out_radar = os.path.join(tmpdir, "radar.png")
+
+            # Missing matplotlib raises RuntimeError even before input validation
+            with mock.patch.dict(sys.modules, {"matplotlib": None}):
+                self.assertFalse(visualize_genome_tracks.HAS_MATPLOTLIB)
+                self.assertFalse(visualize_variant_effects.HAS_MATPLOTLIB)
+                with self.assertRaises(RuntimeError):
+                    generate_static_plot({"coordinates": []}, out_track)
+                with self.assertRaises(RuntimeError):
+                    generate_tissue_radar_plot([], out_radar)
+
+            # Missing numpy raises RuntimeError for radar plots
+            with mock.patch.dict(sys.modules, {"numpy": None}):
+                self.assertFalse(visualize_variant_effects.HAS_MATPLOTLIB)
+                with self.assertRaises(RuntimeError):
+                    generate_tissue_radar_plot([], out_radar)
+
+            # Monkeypatching HAS_MATPLOTLIB = False continues to work for external callers/tests
+            with mock.patch.object(visualize_genome_tracks, "HAS_MATPLOTLIB", False):
+                with self.assertRaises(RuntimeError):
+                    generate_static_plot(tracks_data, out_track)
+            with mock.patch.object(visualize_variant_effects, "HAS_MATPLOTLIB", False):
+                with self.assertRaises(RuntimeError):
+                    generate_tissue_radar_plot(tissue_data, out_radar)
+
+            # ImportError during deferred plotting import converts to RuntimeError
+            real_import = __import__
+
+            def fail_plotting_import(name, *args, **kwargs):
+                if name == "matplotlib" or name.startswith("matplotlib.") or name == "numpy":
+                    raise ImportError(f"blocked {name}")
+                return real_import(name, *args, **kwargs)
+
+            with (
+                mock.patch.object(visualize_genome_tracks, "HAS_MATPLOTLIB", True),
+                mock.patch.object(visualize_variant_effects, "HAS_MATPLOTLIB", True),
+                mock.patch("builtins.__import__", side_effect=fail_plotting_import),
+            ):
+                with self.assertRaises(RuntimeError):
+                    generate_static_plot(tracks_data, out_track)
+                with self.assertRaises(RuntimeError):
+                    generate_tissue_radar_plot(tissue_data, out_radar)
 
 
 if __name__ == "__main__":

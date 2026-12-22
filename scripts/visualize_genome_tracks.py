@@ -9,33 +9,32 @@ gene exon annotations.
 
 import argparse
 import importlib.util
-import math
 from pathlib import Path
 import sys
 from typing import Any
 
 try:
     from ._cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
+        is_finite_number,
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        sanitize_terminal_text,
         write_json_output,
     )
 except ImportError:
     from _cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
+        is_finite_number,
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        sanitize_terminal_text,
         write_json_output,
     )
 
-HAS_MATPLOTLIB = importlib.util.find_spec("matplotlib") is not None
+_MAX_PLOT_MAGNITUDE = 1e150
 
 _TRACK_SPECS = (
     ("RNA-seq Expression", "rna_seq", "#0ea5e9", "#f97316"),
@@ -43,6 +42,33 @@ _TRACK_SPECS = (
     ("H3K27ac Active Regulatory Mark", "h3k27ac", "#8b5cf6", "#f59e0b"),
     ("H3K4me3 Promoter Mark", "h3k4me3", "#ec4899", "#6366f1"),
 )
+
+
+def _has_matplotlib() -> bool:
+    if "HAS_MATPLOTLIB" in globals():
+        return bool(globals()["HAS_MATPLOTLIB"])
+    return importlib.util.find_spec("matplotlib") is not None
+
+
+def __getattr__(name: str) -> Any:
+    if name == "HAS_MATPLOTLIB":
+        return _has_matplotlib()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _validate_plot_number(value: Any, description: str) -> float:
+    if not is_finite_number(value):
+        raise ValueError(f"Cannot render static track plot: {description} must be finite numbers.")
+    parsed = float(value)
+    if abs(parsed) > _MAX_PLOT_MAGNITUDE:
+        raise ValueError(
+            f"Cannot render static track plot: {description} exceed safe plotting range (+/-{_MAX_PLOT_MAGNITUDE:.0e})."
+        )
+    return parsed
+
+
+def _validate_plot_series(values: list[Any], description: str) -> list[float]:
+    return [_validate_plot_number(v, description) for v in values]
 
 
 def _exon_color(exon: dict[str, Any]) -> str:
@@ -53,10 +79,6 @@ def _exon_color(exon: dict[str, Any]) -> str:
     if exon.get("is_promoter", False):
         return "#6366f1"
     return "#3b82f6"
-
-
-def _is_finite_number(val: Any) -> bool:
-    return not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val)
 
 
 def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[float], patches: Any) -> None:
@@ -77,20 +99,21 @@ def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[flo
     else:
         raise ValueError("Cannot render static track plot: 'gene_model.exons' must be a list of objects.")
 
-    min_x, max_x = coords[0], coords[-1]
+    min_x, max_x = min(coords), max(coords)
     ax_gene.plot([min_x, max_x], [0.5, 0.5], color="#64748b", lw=2, zorder=1)
 
     for ex in exons:
         raw_start = ex.get("start")
         raw_end = ex.get("end")
-        e_start = min_x if raw_start is None else raw_start
-        e_end = max_x if raw_end is None else raw_end
-        if not (_is_finite_number(e_start) and _is_finite_number(e_end)):
-            raise ValueError("Cannot render static track plot: exon start/end must be finite numbers.")
-        rect = patches.Rectangle((e_start, 0.2), max(10, e_end - e_start), 0.6, color=_exon_color(ex), zorder=2)
+        e_start = min_x if raw_start is None else _validate_plot_number(raw_start, "exon start/end")
+        e_end = max_x if raw_end is None else _validate_plot_number(raw_end, "exon start/end")
+        if e_end < e_start:
+            raise ValueError("Cannot render static track plot: exon 'end' must be >= 'start'.")
+        exon_span = e_end - e_start
+        rect = patches.Rectangle((e_start, 0.2), max(10.0, exon_span), 0.6, color=_exon_color(ex), zorder=2)
         ax_gene.add_patch(rect)
         ax_gene.text(
-            (e_start + e_end) / 2,
+            e_start + exon_span / 2.0,
             0.5,
             str(ex.get("name") or "Exon"),
             color="white",
@@ -98,6 +121,7 @@ def _plot_gene_model(ax_gene: Any, tracks_data: dict[str, Any], coords: list[flo
             va="center",
             fontsize=8,
             fontweight="bold",
+            clip_on=True,
             zorder=3,
         )
 
@@ -133,11 +157,11 @@ def _plot_signal_track(
             continue
         if not isinstance(vals, list):
             raise ValueError(f"Cannot render static track plot: '{series_key}' series in '{label}' must be a list.")
-        if vals and len(vals) == len(coords):
-            if not all(_is_finite_number(v) for v in vals):
-                raise ValueError(f"Cannot render static track plot: '{series_key}' values in '{label}' must be finite numbers.")
-            ax.plot(coords, vals, label=series_label, color=color, lw=1.8, linestyle=linestyle)
-            ax.fill_between(coords, vals, color=color, alpha=0.15)
+        if not vals or len(vals) != len(coords):
+            continue
+        parsed_vals = _validate_plot_series(vals, f"'{series_key}' values in '{label}'")
+        ax.plot(coords, parsed_vals, label=series_label, color=color, lw=1.8, linestyle=linestyle)
+        ax.fill_between(coords, parsed_vals, color=color, alpha=0.15)
 
     handles, _ = ax.get_legend_handles_labels()
     if handles:
@@ -148,17 +172,16 @@ def _plot_signal_track(
 
 def generate_static_plot(tracks_data: dict[str, Any], output_path: str, title: str = "Genomic Tracks"):
     """Render multi-track stacked plots using matplotlib and save to image."""
-    if not HAS_MATPLOTLIB:
+    if not _has_matplotlib():
         raise RuntimeError("matplotlib is required to render static track plots.")
 
     if not isinstance(tracks_data, dict):
         raise ValueError("Cannot render static track plot: tracks_data must be a JSON object.")
 
-    coords = tracks_data.get("coordinates", [])
-    if not isinstance(coords, list) or not coords:
+    raw_coords = tracks_data.get("coordinates", [])
+    if not isinstance(raw_coords, list) or not raw_coords:
         raise ValueError("Cannot render static track plot: 'coordinates' is empty.")
-    if not all(_is_finite_number(c) for c in coords):
-        raise ValueError("Cannot render static track plot: 'coordinates' must contain only finite numbers.")
+    coords = _validate_plot_series(raw_coords, "'coordinates'")
 
     try:
         import matplotlib
@@ -189,7 +212,7 @@ def generate_static_plot(tracks_data: dict[str, Any], output_path: str, title: s
 
 def _load_tracks_payload(args: argparse.Namespace) -> tuple[dict[str, Any], str]:
     if args.benchmark is not None:
-        case_data = load_benchmark_case_or_exit(args.benchmark, DEFAULT_BENCHMARKS_PATH)
+        case_data = load_benchmark_case_or_exit(args.benchmark)
         title = f"{case_data.get('variant_id')} ({case_data.get('gene_symbol')}) - Multi-Track Profile"
         return case_data.get("tracks", {}), title
 
@@ -204,7 +227,7 @@ def _load_tracks_payload(args: argparse.Namespace) -> tuple[dict[str, Any], str]
             sys.exit(1)
         return tracks_payload, "AlphaGenome Multi-Track Genomic Profile"
 
-    case_data = load_benchmark_case_or_exit("syn_COL6A2_skip", DEFAULT_BENCHMARKS_PATH)
+    case_data = load_benchmark_case_or_exit("syn_COL6A2_skip")
     return case_data["tracks"], "COL6A2 Synthetic Splice Variant - Multi-Track Profile"
 
 
@@ -228,7 +251,7 @@ def main():
     if args.output_plot is not None:
         try:
             generate_static_plot(tracks_payload, args.output_plot, title)
-        except (RuntimeError, ValueError, OSError) as e:
+        except (RuntimeError, ValueError, OverflowError, OSError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
     elif args.output_json is None:
@@ -236,8 +259,11 @@ def main():
         if not isinstance(coords, list) or not coords:
             print("Error: Track payload contains no coordinates.", file=sys.stderr)
             sys.exit(1)
-        print(f"Tracks loaded for: {title}")
-        print(f"Coordinate range: {coords[0]} - {coords[-1]} ({len(coords)} bins)")
+        if not all(is_finite_number(c) for c in coords):
+            print("Error: Track payload 'coordinates' must contain only finite numbers.", file=sys.stderr)
+            sys.exit(1)
+        print(f"Tracks loaded for: {sanitize_terminal_text(title)}")
+        print(f"Coordinate range: {min(coords)} - {max(coords)} ({len(coords)} bins)")
         print("Available modalities: RNA-seq, DNase-seq, H3K27ac, H3K4me3")
 
 

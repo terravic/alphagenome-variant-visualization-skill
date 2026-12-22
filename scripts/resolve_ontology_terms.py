@@ -190,19 +190,24 @@ def resolve_curie(curie: str) -> dict[str, Any] | None:
     return None
 
 
+def _format_resolution(
+    query: str, match: dict[str, Any] | None, *, label: str = ""
+) -> dict[str, Any]:
+    if match is not None:
+        return {"query": query, "found": True, "match": match}
+    return {
+        "query": query,
+        "found": False,
+        "message": f"No ontology entry resolved for {label}'{query}'.",
+    }
+
+
 def _build_ontology_result(args: argparse.Namespace) -> dict[str, Any]:
-    if args.term is not None or args.curie is not None:
-        is_curie = args.curie is not None
-        query = args.curie if is_curie else args.term
-        prefix = "CURIE " if is_curie else ""
-        match = resolve_curie(query) if is_curie else resolve_term(query)
-        if match is not None:
-            return {"query": query, "found": True, "match": match}
-        return {
-            "query": query,
-            "found": False,
-            "message": f"No ontology entry resolved for {prefix}'{query}'.",
-        }
+    if args.curie is not None:
+        return _format_resolution(args.curie, resolve_curie(args.curie), label="CURIE ")
+
+    if args.term is not None:
+        return _format_resolution(args.term, resolve_term(args.term))
 
     if args.search is not None:
         matches = search_all_terms(args.search)

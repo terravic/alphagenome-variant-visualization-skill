@@ -8,42 +8,69 @@ and comprehensive variant summary visual assets.
 
 import argparse
 import importlib.util
-import math
 from pathlib import Path
 import sys
 from typing import Any
 
 try:
     from ._cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
+        is_finite_number,
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        sanitize_terminal_text,
     )
 except ImportError:
     from _cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
+        is_finite_number,
         load_benchmark_case_or_exit,
         load_json_or_exit,
         non_empty_str,
+        sanitize_terminal_text,
     )
 
-HAS_MATPLOTLIB = (
-    importlib.util.find_spec("matplotlib") is not None
-    and importlib.util.find_spec("numpy") is not None
-)
+_MIN_RADAR_LEVEL = 0.0
+_MAX_RADAR_LEVEL = 100.0
+
+
+def _has_matplotlib() -> bool:
+    if "HAS_MATPLOTLIB" in globals():
+        return bool(globals()["HAS_MATPLOTLIB"])
+    return (
+        importlib.util.find_spec("matplotlib") is not None
+        and importlib.util.find_spec("numpy") is not None
+    )
+
+
+def __getattr__(name: str) -> Any:
+    if name == "HAS_MATPLOTLIB":
+        return _has_matplotlib()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _resolve_lineage_label(entry: dict[str, Any], default: str) -> str:
+    for key in ("lineage", "tissue"):
+        raw = entry.get(key)
+        if isinstance(raw, str):
+            cleaned = sanitize_terminal_text(raw).strip()
+            if cleaned:
+                return cleaned
+    return default
 
 
 def _parse_level(value: Any, field: str, default: float = 50.0) -> float:
     if value is None:
         return default
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         raise ValueError(f"Cannot render tissue radar plot: '{field}' must be a finite number.")
-    return float(value)
+    parsed = float(value)
+    if not (_MIN_RADAR_LEVEL <= parsed <= _MAX_RADAR_LEVEL):
+        raise ValueError(
+            f"Cannot render tissue radar plot: '{field}' must be between {_MIN_RADAR_LEVEL:g} and {_MAX_RADAR_LEVEL:g}."
+        )
+    return parsed
 
 
 def generate_tissue_radar_plot(
@@ -52,7 +79,7 @@ def generate_tissue_radar_plot(
     title: str = "Tissue Regulatory Sensitivity",
 ):
     """Render a radar/spider chart comparing Ref baseline and Alt predicted impacts."""
-    if not HAS_MATPLOTLIB:
+    if not _has_matplotlib():
         raise RuntimeError("matplotlib and numpy are required to render tissue radar plots.")
 
     if not isinstance(tissue_data, list) or not tissue_data:
@@ -60,7 +87,7 @@ def generate_tissue_radar_plot(
     if not all(isinstance(item, dict) for item in tissue_data):
         raise ValueError("Cannot render tissue radar plot: every tissue_data entry must be a JSON object.")
 
-    categories = [str(t.get("lineage") or t.get("tissue") or "Tissue") for t in tissue_data]
+    categories = [_resolve_lineage_label(t, "Tissue") for t in tissue_data]
     ref_vals = [_parse_level(t.get("ref_level"), "ref_level") for t in tissue_data]
     alt_vals = [_parse_level(t.get("alt_level"), "alt_level") for t in tissue_data]
 
@@ -122,7 +149,7 @@ def generate_tissue_radar_plot(
 def _load_tissue_data(args: argparse.Namespace) -> tuple[list[dict[str, Any]], str]:
     default_title = "Tissue Regulatory Sensitivity Profile"
     if args.benchmark is not None:
-        case_data = load_benchmark_case_or_exit(args.benchmark, DEFAULT_BENCHMARKS_PATH)
+        case_data = load_benchmark_case_or_exit(args.benchmark)
         title = f"{case_data.get('variant_id')} ({case_data.get('gene_symbol')}) - Lineage Sensitivity"
         return case_data.get("tissue_sensitivity", []), title
 
@@ -143,7 +170,7 @@ def _load_tissue_data(args: argparse.Namespace) -> tuple[list[dict[str, Any]], s
             sys.exit(1)
         return tissue_data, default_title
 
-    case_data = load_benchmark_case_or_exit("syn_COL6A2_skip", DEFAULT_BENCHMARKS_PATH)
+    case_data = load_benchmark_case_or_exit("syn_COL6A2_skip")
     return case_data["tissue_sensitivity"], default_title
 
 
@@ -163,19 +190,20 @@ def main():
     if args.output_radar is not None:
         try:
             generate_tissue_radar_plot(tissue_data, args.output_radar, title)
-        except (RuntimeError, ValueError, OSError) as e:
+        except (RuntimeError, ValueError, OverflowError, OSError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
     else:
         print(f"Loaded tissue sensitivity data for {len(tissue_data)} lineages:")
         for t in tissue_data:
+            lineage = _resolve_lineage_label(t, "Unknown")
+            ref_level = t.get("ref_level")
+            alt_level = t.get("alt_level")
             delta = t.get("sensitivity_delta")
-            delta_str = (
-                f"{delta:+.2f}"
-                if not isinstance(delta, bool) and isinstance(delta, (int, float)) and math.isfinite(delta)
-                else "N/A"
-            )
-            print(f"  * {t.get('lineage')}: Ref={t.get('ref_level')} -> Alt={t.get('alt_level')} (Delta={delta_str})")
+            ref_str = str(ref_level) if is_finite_number(ref_level) else "N/A"
+            alt_str = str(alt_level) if is_finite_number(alt_level) else "N/A"
+            delta_str = f"{delta:+.2f}" if is_finite_number(delta) else "N/A"
+            print(f"  * {lineage}: Ref={ref_str} -> Alt={alt_str} (Delta={delta_str})")
 
 
 if __name__ == "__main__":

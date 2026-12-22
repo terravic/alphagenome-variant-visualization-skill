@@ -14,8 +14,6 @@ from typing import Any
 
 try:
     from ._cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
         load_benchmark_case_or_exit,
         non_empty_str,
@@ -23,8 +21,6 @@ try:
     )
 except ImportError:
     from _cli_common import (
-        DEFAULT_BENCHMARKS_PATH,
-        REPO_ROOT,
         configure_stdio,
         load_benchmark_case_or_exit,
         non_empty_str,
@@ -37,8 +33,11 @@ _COMPLEMENT_TABLE = str.maketrans("ACGT", "TGCA")
 _DEFAULT_LOG_ODDS = math.log2(0.05 / 0.25)
 _MOTIF_DELTA_THRESHOLD = 3.0
 _MOTIF_MIN_SCORE = 7.0
+_GAIN_ALT_SCORE = 0.94
 _BASE_SUBSTITUTION_DEFAULTS = {"A": -0.85, "C": -0.98, "G": -0.90, "T": -0.91}
 _DEFAULT_ISM_SEQUENCE = "CAGCCCTGTCCTCTTAGGGTAAGTGCCCTGGAGCCCAGTG"
+_DEFAULT_CUSTOM_SEQ_POS = 20
+_DEFAULT_BUILTIN_SEQ_POS = 18
 
 
 def _reverse_complement(sequence: str) -> str:
@@ -216,19 +215,29 @@ def _classify_motif_changes(
 
 
 def _substitution_cell_score(
-    base: str, cur_ref: str, offset: int, alt_base: str, is_gain: bool
+    base: str, cur_ref: str, offset: int, alt_base: str, *, is_gain: bool
 ) -> float:
     if base == cur_ref:
         return 0.0
     if offset != 0:
         return round(-0.35 * abs(offset), 2)
     if base == alt_base:
-        return 0.94 if is_gain else -0.98
+        return _GAIN_ALT_SCORE if is_gain else -0.98
     return -0.95
 
 
+def _variant_substitution_score(
+    base: str, ref_base: str, alt_base: str, *, is_gain: bool
+) -> float:
+    if base == ref_base:
+        return 0.0
+    if base == alt_base and is_gain:
+        return _GAIN_ALT_SCORE
+    return _BASE_SUBSTITUTION_DEFAULTS[base]
+
+
 def _build_substitution_matrix(
-    ref_str: str, pos_in_window: int, alt_base: str, is_gain: bool
+    ref_str: str, pos_in_window: int, alt_base: str, *, is_gain: bool
 ) -> list[dict[str, Any]]:
     matrix_4x4 = []
     for offset in range(-2, 3):
@@ -237,7 +246,7 @@ def _build_substitution_matrix(
             continue
         cur_ref = ref_str[cur_pos]
         pos_scores = {
-            base: _substitution_cell_score(base, cur_ref, offset, alt_base, is_gain)
+            base: _substitution_cell_score(base, cur_ref, offset, alt_base, is_gain=is_gain)
             for base in _BASES
         }
         matrix_4x4.append({"offset": offset, "ref": cur_ref, "scores": pos_scores})
@@ -278,17 +287,13 @@ def evaluate_ism(
     motifs_disrupted, motifs_created = _classify_motif_changes(ref_hits, alt_hits)
     is_gain = bool(motifs_created) and not motifs_disrupted
 
-    matrix_4x4 = _build_substitution_matrix(ref_str, pos_in_window, alt_base, is_gain)
+    matrix_4x4 = _build_substitution_matrix(ref_str, pos_in_window, alt_base, is_gain=is_gain)
     importance_scores = [
         round(max(0.02, math.exp(-0.25 * abs(i - pos_in_window))), 3)
         for i in range(len(ref_str))
     ]
     substitution_scores = {
-        base: (
-            0.0
-            if base == ref_base
-            else (0.94 if base == alt_base and is_gain else _BASE_SUBSTITUTION_DEFAULTS[base])
-        )
+        base: _variant_substitution_score(base, ref_base, alt_base, is_gain=is_gain)
         for base in _BASES
     }
 
@@ -349,10 +354,11 @@ def _resolve_ism_data(args: argparse.Namespace) -> dict[str, Any]:
                 file=sys.stderr,
             )
             sys.exit(1)
-        return load_benchmark_case_or_exit(args.benchmark, DEFAULT_BENCHMARKS_PATH)["ism"]
+        return load_benchmark_case_or_exit(args.benchmark)["ism"]
 
     seq = args.seq if args.seq is not None else _DEFAULT_ISM_SEQUENCE
-    pos = (20 if args.seq is not None else 18) if args.pos is None else args.pos
+    default_pos = _DEFAULT_CUSTOM_SEQ_POS if args.seq is not None else _DEFAULT_BUILTIN_SEQ_POS
+    pos = default_pos if args.pos is None else args.pos
     ref = "G" if args.ref is None else args.ref
     alt = "C" if args.alt is None else args.alt
 
@@ -371,7 +377,15 @@ def main():
     source_group = parser.add_mutually_exclusive_group()
     source_group.add_argument("--benchmark", type=non_empty_str, help="Synthetic benchmark case name (e.g. syn_COL6A2_skip)")
     source_group.add_argument("--seq", type=non_empty_str, help="40bp genomic sequence window")
-    parser.add_argument("--pos", type=int, default=None, help="0-based index of mutant base in window (default: 20 with --seq, 18 with built-in sequence)")
+    parser.add_argument(
+        "--pos",
+        type=int,
+        default=None,
+        help=(
+            "0-based index of mutant base in window "
+            f"(default: {_DEFAULT_CUSTOM_SEQ_POS} with --seq, {_DEFAULT_BUILTIN_SEQ_POS} with built-in sequence)"
+        ),
+    )
     parser.add_argument("--ref", type=str, default=None, help="Reference nucleotide (default: G)")
     parser.add_argument("--alt", type=str, default=None, help="Alternative mutant nucleotide (default: C)")
     parser.add_argument("--output", type=non_empty_str, help="Path to write JSON output file")

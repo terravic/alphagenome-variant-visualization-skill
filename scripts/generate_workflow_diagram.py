@@ -72,51 +72,53 @@ class _Fonts:
     mod_sub: ImageFont.ImageFont
 
 
-def _resolve_font_path(candidates: Sequence[str]) -> str | None:
+def _resolve_font(candidates: Sequence[str], size: int) -> tuple[str | None, ImageFont.ImageFont]:
+    """Load the first usable TrueType font at `size`, returning (path, font)."""
     for candidate in candidates:
         try:
-            ImageFont.truetype(candidate, 12)
-            return candidate
+            return candidate, ImageFont.truetype(candidate, size)
         except OSError:
             continue
-    return None
+    return None, ImageFont.load_default()
 
 
 def _load_font(candidates: Sequence[str], size: int) -> ImageFont.ImageFont:
     """Resolve the first available TrueType font across OSes, falling back cleanly."""
-    for candidate in candidates:
+    _, font = _resolve_font(candidates, size)
+    return font
+
+
+def _load_font_family(
+    font_path: str | None, size: int, fallback_candidates: Sequence[str] = ()
+) -> ImageFont.ImageFont:
+    if font_path is not None:
         try:
-            return ImageFont.truetype(candidate, size)
+            return ImageFont.truetype(font_path, size)
         except OSError:
-            continue
+            remaining = [c for c in fallback_candidates if c != font_path]
+            if remaining:
+                return _load_font(remaining, size)
     return ImageFont.load_default()
 
 
-def _load_font_family(font_path: str | None, size: int) -> ImageFont.ImageFont:
-    if font_path is None:
-        return ImageFont.load_default()
-    return ImageFont.truetype(font_path, size)
-
-
 def _load_diagram_fonts() -> _Fonts:
-    bold_path = _resolve_font_path(_BOLD_FONTS)
-    regular_path = _resolve_font_path(_REGULAR_FONTS)
-    mono_path = _resolve_font_path(_MONO_FONTS)
+    bold_path, f_bold_15 = _resolve_font(_BOLD_FONTS, 15)
+    regular_path, f_regular_15 = _resolve_font(_REGULAR_FONTS, 15)
+    _, f_mono_14 = _resolve_font(_MONO_FONTS, 14)
 
-    f_bold_15 = _load_font_family(bold_path, 15)
     return _Fonts(
         tag=f_bold_15,
-        title=_load_font_family(bold_path, 36),
-        subtitle=_load_font_family(regular_path, 19),
-        col_hdr=_load_font_family(bold_path, 16),
-        badge=_load_font_family(bold_path, 13),
-        card_title=_load_font_family(bold_path, 19),
-        card_desc=_load_font_family(regular_path, 15),
-        mono=_load_font_family(mono_path, 14),
-        stage_hdr=_load_font_family(bold_path, 14),
-        stage_title=_load_font_family(bold_path, 20),
+        title=_load_font_family(bold_path, 36, _BOLD_FONTS),
+        subtitle=_load_font_family(regular_path, 19, _REGULAR_FONTS),
+        col_hdr=_load_font_family(bold_path, 16, _BOLD_FONTS),
+        badge=_load_font_family(bold_path, 13, _BOLD_FONTS),
+        card_title=_load_font_family(bold_path, 19, _BOLD_FONTS),
+        card_desc=f_regular_15,
+        mono=f_mono_14,
+        stage_hdr=_load_font_family(bold_path, 14, _BOLD_FONTS),
+        stage_title=_load_font_family(bold_path, 20, _BOLD_FONTS),
         mod_name=f_bold_15,
-        mod_sub=_load_font_family(regular_path, 13),
+        mod_sub=_load_font_family(regular_path, 13, _REGULAR_FONTS),
     )
 
 
@@ -223,34 +225,30 @@ def _draw_header(draw: ImageDraw.ImageDraw, fonts: _Fonts, width: int) -> None:
     )
 
 
-def _draw_inputs_column(
-    draw: ImageDraw.ImageDraw, fonts: _Fonts, col_x: int, col_w: int, top_y: int, bot_y: int
+def _draw_nl_query_card(
+    draw: ImageDraw.ImageDraw, fonts: _Fonts, col_x: int, col_w: int, top_y: int, height: int
 ) -> None:
-    _draw_col_header(draw, fonts, col_x, top_y, col_w, "1. DATA INPUTS", "INPUT")
-
-    c1a_top = top_y + 48
-    c1a_h = 460
     draw.rounded_rectangle(
-        [col_x, c1a_top, col_x + col_w, c1a_top + c1a_h],
+        [col_x, top_y, col_x + col_w, top_y + height],
         radius=8,
         fill=_WHITE,
         outline=_SLATE_300,
         width=1,
     )
-    draw.text((col_x + 24, c1a_top + 24), "Option A: Natural Language Query", font=fonts.card_title, fill=_SLATE_900)
+    draw.text((col_x + 24, top_y + 24), "Option A: Natural Language Query", font=fonts.card_title, fill=_SLATE_900)
     desc_a = (
         "Conversational prompt specifying genomic\n"
         "coordinate, allele substitution, target gene,\n"
         "and tissue context."
     )
-    draw.multiline_text((col_x + 24, c1a_top + 56), desc_a, font=fonts.card_desc, fill=_SLATE_600, spacing=6)
+    draw.multiline_text((col_x + 24, top_y + 56), desc_a, font=fonts.card_desc, fill=_SLATE_600, spacing=6)
 
-    code_a_top = c1a_top + 132
+    kv_box_top = top_y + 132
     _draw_kv_box(
         draw,
         fonts,
         col_x,
-        code_a_top,
+        kv_box_top,
         col_w,
         130,
         (
@@ -261,9 +259,9 @@ def _draw_inputs_column(
         ),
     )
 
-    prompt_box_top = code_a_top + 148
+    prompt_box_top = kv_box_top + 148
     draw.rounded_rectangle(
-        [col_x + 24, prompt_box_top, col_x + col_w - 24, c1a_top + c1a_h - 24],
+        [col_x + 24, prompt_box_top, col_x + col_w - 24, top_y + height - 24],
         radius=6,
         fill=_WHITE,
         outline=_SLATE_200,
@@ -279,26 +277,29 @@ def _draw_inputs_column(
         (col_x + 36, prompt_box_top + 36), sample_prompt, font=fonts.card_desc, fill=_SLATE_700, spacing=5
     )
 
-    c1b_top = c1a_top + c1a_h + 24
+
+def _draw_pipeline_file_card(
+    draw: ImageDraw.ImageDraw, fonts: _Fonts, col_x: int, col_w: int, top_y: int, bot_y: int
+) -> None:
     draw.rounded_rectangle(
-        [col_x, c1b_top, col_x + col_w, bot_y],
+        [col_x, top_y, col_x + col_w, bot_y],
         radius=8,
         fill=_WHITE,
         outline=_SLATE_300,
         width=1,
     )
-    draw.text((col_x + 24, c1b_top + 24), "Option B: Structured Pipeline File", font=fonts.card_title, fill=_SLATE_900)
+    draw.text((col_x + 24, top_y + 24), "Option B: Structured Pipeline File", font=fonts.card_title, fill=_SLATE_900)
     desc_b = (
         "Direct attachment of pre-computed variant\n"
         "payloads or sequencing splice read counts."
     )
-    draw.multiline_text((col_x + 24, c1b_top + 56), desc_b, font=fonts.card_desc, fill=_SLATE_600, spacing=6)
+    draw.multiline_text((col_x + 24, top_y + 56), desc_b, font=fonts.card_desc, fill=_SLATE_600, spacing=6)
 
     _draw_kv_box(
         draw,
         fonts,
         col_x,
-        c1b_top + 118,
+        top_y + 118,
         col_w,
         105,
         (
@@ -307,6 +308,17 @@ def _draw_inputs_column(
             ("Schema:  ", "11 Epigenomic Modalities"),
         ),
     )
+
+
+def _draw_inputs_column(
+    draw: ImageDraw.ImageDraw, fonts: _Fonts, col_x: int, col_w: int, top_y: int, bot_y: int
+) -> None:
+    _draw_col_header(draw, fonts, col_x, top_y, col_w, "1. DATA INPUTS", "INPUT")
+    nl_card_top = top_y + 48
+    nl_card_h = 460
+    _draw_nl_query_card(draw, fonts, col_x, col_w, nl_card_top, nl_card_h)
+    file_card_top = nl_card_top + nl_card_h + 24
+    _draw_pipeline_file_card(draw, fonts, col_x, col_w, file_card_top, bot_y)
 
 
 def _draw_workflow_column(
@@ -375,44 +387,33 @@ def _draw_workflow_column(
     )
 
 
-def _draw_outputs_column(
-    img: Image.Image,
-    draw: ImageDraw.ImageDraw,
-    fonts: _Fonts,
-    col_x: int,
-    col_w: int,
-    top_y: int,
-    bot_y: int,
-    screenshot_file: Path,
+def _draw_executive_summary_card(
+    draw: ImageDraw.ImageDraw, fonts: _Fonts, col_x: int, col_w: int, top_y: int, height: int
 ) -> None:
-    _draw_col_header(draw, fonts, col_x, top_y, col_w, "3. DATA OUTPUTS & INTERACTIVE UI DASHBOARD", "OUTPUT")
-
-    out1_top = top_y + 48
-    out1_h = 195
     draw.rounded_rectangle(
-        [col_x, out1_top, col_x + col_w, out1_top + out1_h],
+        [col_x, top_y, col_x + col_w, top_y + height],
         radius=8,
         fill=_WHITE,
         outline=_SLATE_300,
         width=1,
     )
     draw.text(
-        (col_x + 24, out1_top + 22),
+        (col_x + 24, top_y + 22),
         "Executive Biological Summary (Chat Response)",
         font=fonts.card_title,
         fill=_SLATE_900,
     )
 
-    sev_text = "HIGH REGULATORY SEVERITY (94%)"
-    sev_w = draw.textlength(sev_text, font=fonts.badge) + 20
+    badge_text = "HIGH REGULATORY SEVERITY (94%)"
+    badge_w = draw.textlength(badge_text, font=fonts.badge) + 20
     draw.rounded_rectangle(
-        [col_x + col_w - 24 - sev_w, out1_top + 18, col_x + col_w - 24, out1_top + 44],
+        [col_x + col_w - 24 - badge_w, top_y + 18, col_x + col_w - 24, top_y + 44],
         radius=4,
         fill=_RED_50,
         outline=_RED_200,
         width=1,
     )
-    draw.text((col_x + col_w - 24 - sev_w / 2, out1_top + 31), sev_text, font=fonts.badge, fill=_RED_600, anchor="mm")
+    draw.text((col_x + col_w - 24 - badge_w / 2, top_y + 31), badge_text, font=fonts.badge, fill=_RED_600, anchor="mm")
 
     metrics = (
         _MetricCard("PRIMARY MECHANISM", "Splice Donor Loss", is_alert=True),
@@ -420,7 +421,7 @@ def _draw_outputs_column(
         _MetricCard("TRANSCRIPT IMPACT", "Exon 3 Skipping", is_alert=False),
         _MetricCard("EXPRESSION CONSEQUENCE", "-65% via NMD", is_alert=True),
     )
-    grid_top = out1_top + 64
+    grid_top = top_y + 64
     box_w = (col_w - 48 - 36) // 4
     for idx, metric in enumerate(metrics):
         bx = col_x + 24 + idx * (box_w + 12)
@@ -439,10 +440,20 @@ def _draw_outputs_column(
             fill=_RED_600 if metric.is_alert else _SLATE_900,
         )
 
-    browser_top = out1_top + out1_h + 24
-    browser_h = bot_y - browser_top
+
+def _draw_dashboard_preview_window(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    fonts: _Fonts,
+    col_x: int,
+    col_w: int,
+    top_y: int,
+    bot_y: int,
+    screenshot_file: Path,
+) -> None:
+    browser_h = bot_y - top_y
     draw.rounded_rectangle(
-        [col_x, browser_top, col_x + col_w, bot_y],
+        [col_x, top_y, col_x + col_w, bot_y],
         radius=8,
         fill=_SLATE_900,
         outline=_SLATE_300,
@@ -450,25 +461,25 @@ def _draw_outputs_column(
     )
 
     bar_h = 42
-    draw.rounded_rectangle([col_x, browser_top, col_x + col_w, browser_top + bar_h], radius=8, fill=_SLATE_800)
-    draw.rectangle([col_x, browser_top + bar_h - 8, col_x + col_w, browser_top + bar_h], fill=_SLATE_800)
+    draw.rounded_rectangle([col_x, top_y, col_x + col_w, top_y + bar_h], radius=8, fill=_SLATE_800)
+    draw.rectangle([col_x, top_y + bar_h - 8, col_x + col_w, top_y + bar_h], fill=_SLATE_800)
 
     for i, dot_col in enumerate(_CHROME_DOTS):
         dx = col_x + 20 + i * 18
-        dy = browser_top + bar_h // 2
+        dy = top_y + bar_h // 2
         draw.ellipse([dx - 5, dy - 5, dx + 5, dy + 5], fill=dot_col)
 
     url_x = col_x + 84
     url_w = col_w - 104
     draw.rounded_rectangle(
-        [url_x, browser_top + 8, url_x + url_w, browser_top + bar_h - 8],
+        [url_x, top_y + 8, url_x + url_w, top_y + bar_h - 8],
         radius=4,
         fill=_SLATE_900,
         outline=_SLATE_700,
         width=1,
     )
     draw.text(
-        (url_x + 14, browser_top + bar_h // 2),
+        (url_x + 14, top_y + bar_h // 2),
         "ui/alphagenome_dashboard.html  —  Interactive 6-Panel WebGL & Multi-Track Studio",
         font=fonts.mono,
         fill=_SLATE_400,
@@ -490,7 +501,25 @@ def _draw_outputs_column(
                 (0, 0, content_w, visible_h)
             )
 
-    img.paste(ui_cropped, (col_x + 2, browser_top + bar_h + 16))
+    img.paste(ui_cropped, (col_x + 2, top_y + bar_h + 16))
+
+
+def _draw_outputs_column(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    fonts: _Fonts,
+    col_x: int,
+    col_w: int,
+    top_y: int,
+    bot_y: int,
+    screenshot_file: Path,
+) -> None:
+    _draw_col_header(draw, fonts, col_x, top_y, col_w, "3. DATA OUTPUTS & INTERACTIVE UI DASHBOARD", "OUTPUT")
+    summary_top = top_y + 48
+    summary_h = 195
+    _draw_executive_summary_card(draw, fonts, col_x, col_w, summary_top, summary_h)
+    browser_top = summary_top + summary_h + 24
+    _draw_dashboard_preview_window(img, draw, fonts, col_x, col_w, browser_top, bot_y, screenshot_file)
 
 
 def generate_workflow_diagram(

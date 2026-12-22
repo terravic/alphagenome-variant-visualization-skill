@@ -2,14 +2,32 @@
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import sys
 import tempfile
 from typing import Any
+import unicodedata
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BENCHMARKS_PATH = REPO_ROOT / "tests" / "synthetic_benchmarks.json"
+_BLOCKED_UNICODE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+
+def is_finite_number(value: Any) -> bool:
+    """Return True for int/float values representable as finite floats, excluding booleans, NaN, and Inf."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def sanitize_terminal_text(value: str) -> str:
+    """Strip Unicode control, format (BiDi/tags/zero-width), and line/paragraph separator characters."""
+    return "".join(ch for ch in value if unicodedata.category(ch) not in _BLOCKED_UNICODE_CATEGORIES)
 
 
 def configure_stdio() -> None:
@@ -31,7 +49,8 @@ def load_json_or_exit(path: str | Path, label: str = "input JSON") -> Any:
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             return json.load(f)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, RecursionError) as e:
+        # ValueError covers UnicodeDecodeError, json.JSONDecodeError, and int_max_str_digits limits.
         print(f"Error reading {label} '{path}': {e}", file=sys.stderr)
         sys.exit(1)
 
@@ -80,7 +99,11 @@ def write_json_output(
     saved_label: str = "Results written to",
 ) -> None:
     """Serialize data as JSON to a file or stdout."""
-    json_str = json.dumps(data, indent=indent, allow_nan=False)
+    try:
+        json_str = json.dumps(data, indent=indent, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as e:
+        print(f"Error serializing JSON output: {e}", file=sys.stderr)
+        sys.exit(1)
     if output_path is not None:
         try:
             write_text_atomic(output_path, json_str + "\n")
